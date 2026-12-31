@@ -1,61 +1,89 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PDFDocumentProxy, PDFPageProxy, TextItem } from "pdfjs-dist/types/src/display/api";
+import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
 import { ActionButton } from "../ui/action-button";
 import { Icon } from "../ui/icons";
 import { useI18n } from "../../lib/localization/i18n";
 
-type Props = { materialId: string; title: string; excerpt: string; sourceOffset?: number; contentLength: number; outlinePage?: number };
-type Match = { page: number; itemStart: number; itemEnd: number };
+type Props = {
+  materialId: string;
+  title: string;
+  excerpt: string;
+  sourceOffset?: number;
+  contentLength: number;
+  outlinePage?: number;
+  controlledPage?: number;
+  onPageChange?: (page: number) => void;
+  onPageCountChange?: (pageCount: number) => void;
+  hideToolbarPagination?: boolean;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  fullscreenLabel?: string;
+  exitFullscreenLabel?: string;
+  onBackToCleanText?: () => void;
+  backToCleanTextLabel?: string;
+  backToCleanTextShort?: string;
+};
 
-const words = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
-const textItems = (page: Awaited<ReturnType<PDFPageProxy['getTextContent']>>) => page.items.filter((item): item is TextItem => 'str' in item);
-
-function locate(items: TextItem[], excerpt: string): { itemStart: number; itemEnd: number } | null {
-  const target = words(excerpt);
-  if (target.length < 3) return null;
-  const pageWords = items.flatMap((item, index) => words(item.str).map((word) => ({ word, index })));
-  for (let size = Math.min(8, target.length); size >= Math.min(4, target.length); size--) {
-    for (let start = 0; start <= pageWords.length - size; start++) {
-      if (target.slice(0, size).every((word, offset) => pageWords[start + offset].word === word)) {
-        let end = size;
-        while (end < target.length && start + end < pageWords.length && target[end] === pageWords[start + end].word) end++;
-        return { itemStart: pageWords[start].index, itemEnd: pageWords[start + end - 1].index };
-      }
-    }
-  }
-  return null;
-}
-
-export function PdfBookViewer({ materialId, title, excerpt, sourceOffset, contentLength, outlinePage }: Props) {
+export function PdfBookViewer({
+  materialId,
+  title,
+  excerpt: _excerpt,
+  sourceOffset,
+  contentLength,
+  outlinePage,
+  controlledPage,
+  onPageChange,
+  onPageCountChange,
+  hideToolbarPagination = false,
+  isFullscreen = false,
+  onToggleFullscreen,
+  fullscreenLabel = 'Full screen',
+  exitFullscreenLabel = 'Exit full screen',
+  onBackToCleanText,
+  backToCleanTextLabel,
+  backToCleanTextShort,
+}: Props) {
   const { t } = useI18n();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pageCount, setPageCount] = useState(0);
-  const [page, setPage] = useState(1);
-  const [match, setMatch] = useState<Match | null>(null);
+  const [page, setPage] = useState(controlledPage ?? outlinePage ?? 1);
   const [status, setStatus] = useState<'loading' | 'searching' | 'ready' | 'unmatched' | 'error'>('loading');
   const [turnSide, setTurnSide] = useState<'left' | 'right' | null>(null);
   const [width, setWidth] = useState(0);
   const bookRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const highlightRef = useRef<HTMLDivElement>(null);
-  const sideOfPage = (left: number, width: number, clientX: number): 'left' | 'right' | null => {
-    if (width <= 0) return null;
-    const position = (clientX - left) / width;
+  const textLayerRef = useRef<HTMLDivElement>(null);
+  const manuallyNavigated = useRef(false);
+  const visiblePage = useRef(controlledPage ?? outlinePage ?? 1);
+
+  const sideOfPage = (left: number, w: number, clientX: number): 'left' | 'right' | null => {
+    if (w <= 0) return null;
+    const position = (clientX - left) / w;
     return position < 0.28 ? 'left' : position > 0.72 ? 'right' : null;
   };
-  const turnPage = (direction: -1 | 1) => {
+
+  const commitPage = (next: number) => {
     if (!pageCount) return;
-    setPage((current) => Math.max(1, Math.min(pageCount, current + direction)));
-    bookRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    const clamped = Math.max(1, Math.min(pageCount, next));
+    manuallyNavigated.current = true;
+    visiblePage.current = clamped;
+    setPage(clamped);
+    onPageChange?.(clamped);
   };
-  const jumpToPage = (target: number) => {
-    if (!pageCount) return;
-    setPage(target);
-    bookRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
-  };
+
+  const turnPage = (direction: -1 | 1) => commitPage(page + direction);
+  const jumpToPage = (target: number) => commitPage(target);
+
+  useEffect(() => {
+    if (controlledPage !== undefined && pageCount > 0) {
+      const clamped = Math.max(1, Math.min(pageCount, controlledPage));
+      visiblePage.current = clamped;
+      setPage(clamped);
+    }
+  }, [controlledPage, pageCount]);
 
   useEffect(() => setTurnSide(null), [page, pdf]);
 
@@ -73,49 +101,63 @@ export function PdfBookViewer({ materialId, title, excerpt, sourceOffset, conten
     return () => window.removeEventListener('resize', measure);
   }, []);
 
+  // Load the PDF binary once per materialId with full standard_fonts, cmaps, wasm, and iccs
+  // so no glyphs, accented characters, or embedded fonts disappear on render.
   useEffect(() => {
     let active = true;
     let pdfDocument: PDFDocumentProxy | undefined;
     let task: { destroy: () => Promise<void> } | undefined;
-    setPdf(null); setPageCount(0); setMatch(null); setStatus('loading');
+    manuallyNavigated.current = false;
+    setPdf(null);
+    setPageCount(0);
+    setStatus('loading');
     void (async () => {
       try {
         const response = await fetch(`/api/materials/${encodeURIComponent(materialId)}/file`, { cache: 'no-store' });
         if (!response.ok) throw new Error(`PDF ${response.status}`);
+        const expectedBytes = Number(response.headers.get('content-length'));
+        const sourceBytes = await response.arrayBuffer();
+        if (expectedBytes > 0 && sourceBytes.byteLength !== expectedBytes) throw new Error('Incomplete PDF response');
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
-        task = pdfjs.getDocument({ data: new Uint8Array(await response.arrayBuffer()) });
+        task = pdfjs.getDocument({
+          data: new Uint8Array(sourceBytes),
+          cMapUrl: '/pdfjs/cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: '/pdfjs/standard_fonts/',
+          wasmUrl: '/pdfjs/wasm/',
+          iccUrl: '/pdfjs/iccs/',
+          useSystemFonts: true,
+        });
         pdfDocument = await (task as ReturnType<typeof pdfjs.getDocument>).promise;
         if (!active || !pdfDocument) return;
         const loadedPageCount = pdfDocument.numPages;
         setPageCount(loadedPageCount);
+        onPageCountChange?.(loadedPageCount);
         setPdf(pdfDocument);
-        const estimate = Math.max(1, Math.min(loadedPageCount, outlinePage ?? (Math.round(((sourceOffset ?? 0) / Math.max(1, contentLength)) * loadedPageCount) || 1)));
-        setPage(estimate);
-        setStatus('searching');
-        const order = Array.from({ length: loadedPageCount }, (_, index) => index + 1).sort((a, b) => Math.abs(a - estimate) - Math.abs(b - estimate));
-        for (const number of order) {
-          if (!active) return;
-          const pdfPage = await pdfDocument.getPage(number);
-          const found = locate(textItems(await pdfPage.getTextContent()), excerpt);
-          pdfPage.cleanup();
-          if (found) {
-            if (active) { setMatch({ page: number, ...found }); setPage(number); setStatus('ready'); }
-            return;
-          }
-        }
-        if (active) setStatus('unmatched');
+        const initial = Math.max(
+          1,
+          Math.min(
+            loadedPageCount,
+            controlledPage ?? outlinePage ?? (Math.round(((sourceOffset ?? 0) / Math.max(1, contentLength)) * loadedPageCount) || 1),
+          ),
+        );
+        visiblePage.current = initial;
+        setPage(initial);
+        setStatus('ready');
       } catch {
         if (active) setStatus('error');
       }
     })();
     return () => { active = false; void task?.destroy(); };
-  }, [materialId, excerpt, sourceOffset, contentLength, outlinePage]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [materialId]);
 
   useEffect(() => {
-    if (!pdf || !width || !canvasRef.current || !highlightRef.current) return;
+    if (!pdf || !width || !canvasRef.current || !textLayerRef.current) return;
     let active = true;
     let rendering: { cancel: () => void } | undefined;
+    let textLayer: { cancel: () => void } | undefined;
     void (async () => {
       try {
         const pdfPage = await pdf.getPage(page);
@@ -123,52 +165,111 @@ export function PdfBookViewer({ materialId, title, excerpt, sourceOffset, conten
         const natural = pdfPage.getViewport({ scale: 1 });
         const viewport = pdfPage.getViewport({ scale: width / natural.width });
         const canvas = canvasRef.current!;
-        const overlay = highlightRef.current!;
+        const textContainer = textLayerRef.current!;
         const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.floor(viewport.width * pixelRatio);
         canvas.height = Math.floor(viewport.height * pixelRatio);
         canvas.style.width = `${viewport.width}px`;
         canvas.style.height = `${viewport.height}px`;
-        overlay.style.width = `${viewport.width}px`;
-        overlay.style.height = `${viewport.height}px`;
-        overlay.replaceChildren();
+        textContainer.style.width = `${viewport.width}px`;
+        textContainer.style.height = `${viewport.height}px`;
+        textContainer.style.setProperty('--total-scale-factor', String(viewport.scale));
+        textContainer.replaceChildren();
         const context = canvas.getContext('2d');
         if (!context) return;
-        rendering = pdfPage.render({ canvas, canvasContext: context, viewport, transform: [pixelRatio, 0, 0, pixelRatio, 0, 0] });
-        await (rendering as ReturnType<typeof pdfPage.render>).promise;
-        if (!active || !match || match.page !== page) return;
-        const { Util } = await import('pdfjs-dist');
-        const items = textItems(await pdfPage.getTextContent());
-        for (const item of items.slice(match.itemStart, match.itemEnd + 1)) {
-          const transform = Util.transform(viewport.transform, item.transform);
-          const height = Math.hypot(transform[2], transform[3]);
-          const mark = document.createElement('span');
-          mark.className = 'pdf-book-highlight';
-          mark.style.left = `${transform[4]}px`;
-          mark.style.top = `${transform[5] - height}px`;
-          mark.style.width = `${item.width * viewport.scale}px`;
-          mark.style.height = `${height * 1.2}px`;
-          overlay.appendChild(mark);
+        const paperColor = getComputedStyle(document.documentElement).getPropertyValue('--pdf-paper').trim();
+        if (paperColor) {
+          context.save();
+          context.fillStyle = paperColor;
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.restore();
         }
+        const { AnnotationMode, TextLayer } = await import('pdfjs-dist');
+        if (!active) return;
+        rendering = pdfPage.render({
+          canvas,
+          canvasContext: context,
+          viewport,
+          annotationMode: AnnotationMode.DISABLE,
+          transform: [pixelRatio, 0, 0, pixelRatio, 0, 0],
+          ...(paperColor ? { background: paperColor } : {}),
+        });
+        await (rendering as ReturnType<typeof pdfPage.render>).promise;
+        if (!active) return;
+        const layer = new TextLayer({
+          textContentSource: pdfPage.streamTextContent(),
+          container: textContainer,
+          viewport,
+        });
+        textLayer = layer;
+        await layer.render();
       } catch (error) {
         if (active && !(error instanceof Error && error.name === 'RenderingCancelledException')) setStatus('error');
       }
     })();
-    return () => { active = false; rendering?.cancel(); };
-  }, [pdf, page, match, width]);
+    return () => { active = false; rendering?.cancel(); textLayer?.cancel(); };
+  }, [pdf, page, width]);
 
   return <section className="pdf-book" ref={bookRef} aria-label={title}>
-    <div className="pdf-book-toolbar"><strong>{title}</strong><div className="pdf-book-controls">
-      <div className="pdf-book-control-group">
-        <ActionButton variant="secondary" size="small" className="pdf-book-page-button first" onClick={() => jumpToPage(1)} disabled={!pageCount || page <= 1} aria-label={t('firstPage')} title={t('firstPage')}><span aria-hidden="true">«</span><span className="pdf-book-button-label">{t('firstPage')}</span></ActionButton>
-        <ActionButton variant="secondary" size="small" className="pdf-book-page-button previous" onClick={() => turnPage(-1)} disabled={!pageCount || page <= 1} aria-label={t('previousPage')} title={t('previousPage')}><Icon name="chevron" /><span className="pdf-book-button-label">{t('previousPage')}</span></ActionButton>
+    {!isFullscreen && (
+      <div className="pdf-book-toolbar">
+        <div className="pdf-book-toolbar-left">
+          {onBackToCleanText && (
+            <ActionButton
+              type="button"
+              variant="primary"
+              size="small"
+              className="pdf-book-back"
+              aria-label={backToCleanTextLabel ?? 'Back to clean text'}
+              title={backToCleanTextLabel ?? 'Back to clean text'}
+              onClick={onBackToCleanText}
+            >
+              <Icon name="arrowLeft" />
+              <span>{backToCleanTextShort ?? 'Text'}</span>
+            </ActionButton>
+          )}
+          <strong>{title}</strong>
+          <a
+            className="app-button ghost small pdf-book-external"
+            href={`/api/materials/${encodeURIComponent(materialId)}/file`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('openOriginalPdf')}
+            title={t('openOriginalPdf')}
+          >
+            <Icon name="external" />
+          </a>
+        </div>
+        {onToggleFullscreen && (
+          <div className="pdf-book-controls">
+            <ActionButton
+              variant="secondary"
+              size="small"
+              className="pdf-book-page-button"
+              aria-pressed={isFullscreen}
+              aria-label={isFullscreen ? exitFullscreenLabel : fullscreenLabel}
+              title={isFullscreen ? exitFullscreenLabel : fullscreenLabel}
+              onClick={onToggleFullscreen}
+            >
+              <Icon name={isFullscreen ? 'exitFullscreen' : 'fullscreen'} />
+            </ActionButton>
+          </div>
+        )}
+        {!hideToolbarPagination && (
+          <div className="pdf-book-controls">
+            <div className="pdf-book-control-group">
+              <ActionButton variant="secondary" size="small" className="pdf-book-page-button first" onClick={() => jumpToPage(1)} disabled={!pageCount || page <= 1} aria-label={t('firstPage')} title={t('firstPage')}><span aria-hidden="true">«</span></ActionButton>
+              <ActionButton variant="secondary" size="small" className="pdf-book-page-button previous" onClick={() => turnPage(-1)} disabled={!pageCount || page <= 1} aria-label={t('previousPage')} title={t('previousPage')}><Icon name="chevron" /></ActionButton>
+            </div>
+            <span className="pdf-book-pagination" aria-live="polite" aria-label={`${t('sourcePage')} ${page}${pageCount ? ` / ${pageCount}` : ''}`}>{page}{pageCount ? ` / ${pageCount}` : ''}</span>
+            <div className="pdf-book-control-group">
+              <ActionButton variant="secondary" size="small" className="pdf-book-page-button" onClick={() => turnPage(1)} disabled={!pageCount || page >= pageCount} aria-label={t('nextPage')} title={t('nextPage')}><Icon name="chevron" /></ActionButton>
+              <ActionButton variant="secondary" size="small" className="pdf-book-page-button last" onClick={() => jumpToPage(pageCount)} disabled={!pageCount || page >= pageCount} aria-label={t('lastPage')} title={t('lastPage')}><span aria-hidden="true">»</span></ActionButton>
+            </div>
+          </div>
+        )}
       </div>
-      <span className="pdf-book-pagination" aria-live="polite">{t('sourcePage')} {page}{pageCount ? ` / ${pageCount}` : ''}</span>
-      <div className="pdf-book-control-group">
-        <ActionButton variant="secondary" size="small" className="pdf-book-page-button" onClick={() => turnPage(1)} disabled={!pageCount || page >= pageCount} aria-label={t('nextPage')} title={t('nextPage')}><span className="pdf-book-button-label">{t('nextPage')}</span><Icon name="chevron" /></ActionButton>
-        <ActionButton variant="secondary" size="small" className="pdf-book-page-button last" onClick={() => jumpToPage(pageCount)} disabled={!pageCount || page >= pageCount} aria-label={t('lastPage')} title={t('lastPage')}><span className="pdf-book-button-label">{t('lastPage')}</span><span aria-hidden="true">»</span></ActionButton>
-      </div>
-    </div></div>
+    )}
     {status === 'loading' && <p className="pdf-book-status" role="status">{t('loadingPdf')}</p>}
     {status === 'searching' && <p className="pdf-book-status" role="status">{t('findingPassage')}</p>}
     {status === 'unmatched' && <p className="pdf-book-status" role="status">{t('passageNotLocated')}</p>}
@@ -190,6 +291,7 @@ export function PdfBookViewer({ materialId, title, excerpt, sourceOffset, conten
         onPointerLeave={() => setTurnSide(null)}
         onClick={(event) => {
           if (!pageCount) return;
+          if (typeof window !== 'undefined' && window.getSelection()?.toString().trim()) return;
           const bounds = event.currentTarget.getBoundingClientRect();
           const side = sideOfPage(bounds.left, bounds.width, event.clientX);
           if (side === 'left' && page > 1) turnPage(-1);
@@ -202,7 +304,7 @@ export function PdfBookViewer({ materialId, title, excerpt, sourceOffset, conten
         }}
       >
         <canvas ref={canvasRef} aria-label={`${t('sourcePage')} ${page}`} />
-        <div className="pdf-book-highlights" ref={highlightRef} aria-hidden="true" />
+        <div className="textLayer" ref={textLayerRef} />
       </div>
     </div>
   </section>;

@@ -1,0 +1,31 @@
+.workspace { display: grid; gap: 12px; margin: 16px 0 24px; padding: 20px; border: 1px solid var(--line-faint); border-radius: 10px; background: var(--low); color: var(--text); }
+.header, .reader>header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.header h2 { margin: 0; font: 600 24px/1.25 var(--font-editorial); }
+.header p, .note { margin: 5px 0 0; color: var(--muted); font-size: var(--font-label); line-height: 1.5; }
+.contents, .editor { min-width: 0; }
+.contents>summary, .editor>summary { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font-size: var(--font-control); cursor: pointer; }
+.contents>summary:focus-visible, .editor>summary:focus-visible, .sectionButton:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.sectionChoices { display: grid; justify-items: start; gap: 10px; margin-top: 12px; }
+.sectionChoices ol { width: 100%; max-height: 280px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.sectionChoices li { display: flex; gap: 8px; align-items: center; padding-block: 5px; border-bottom: 1px solid var(--line-faint); }
+.sectionButton { flex: 1; min-width: 0; display: grid; gap: 3px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-faint); border-radius: 6px; background: var(--deep); color: var(--text); text-align: start; font: inherit; }
+.sectionButton[aria-current="true"] { border-color: var(--blue); background: var(--accent-soft); font-weight: 700; }
+.sectionButton small { color: var(--muted); font-size: var(--font-label); }
+.reader { display: grid; gap: 16px; min-width: 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.reader h3 { margin: 0; font: 600 23px/1.3 var(--font-editorial); }
+.reader>header>div, .readerActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.text { max-width: 76ch; margin-inline: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
+.issue { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--amber); }
+.issue p { margin: 0; font-size: var(--font-label); }
+.editor { margin-top: 4px; }
+.editor>div { display: grid; gap: 14px; margin-top: 14px; }
+.editor ol { display: grid; gap: 14px; max-height: 360px; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+.editor li { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-faint); border-radius: 6px; background: var(--deep); }
+.editor label { display: grid; gap: 6px; font-size: var(--font-label); }
+.editor input, .editor textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--low); color: var(--text); font: inherit; }
+.editor textarea { min-height: 100px; resize: vertical; }
+.editor input:focus-visible, .editor textarea:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.newSection { display: grid; justify-items: start; gap: 10px; padding: 14px; border: 1px solid var(--line-faint); border-radius: 6px; }
+.newSection label { width: 100%; }
+.error { color: var(--amber); font-size: var(--font-label); }
+@media(max-width:600px) { .workspace { padding: 14px; } .header>.app-button, .readerActions>.app-button { flex: 1; } .sectionChoices li { padding-inline-start: 0 !important; } }

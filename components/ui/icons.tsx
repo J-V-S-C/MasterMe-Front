@@ -1,6 +1,47 @@
 import type { SVGProps } from 'react'
 
-export type IconName = 'book' | 'library' | 'brain' | 'bolt' | 'calendar' | 'check' | 'chevron' | 'clock' | 'columns' | 'document' | 'idea' | 'lock' | 'logout' | 'eye' | 'eyeOff' | 'mic' | 'moon' | 'sparkles' | 'sun' | 'warning'
+export type IconName =
+  | 'book'
+  | 'library'
+  | 'brain'
+  | 'bolt'
+  | 'calendar'
+  | 'check'
+  | 'chevron'
+  | 'clock'
+  | 'columns'
+  | 'document'
+  | 'idea'
+  | 'lock'
+  | 'logout'
+  | 'eye'
+  | 'eyeOff'
+  | 'mic'
+  | 'moon'
+  | 'sparkles'
+  | 'sun'
+  | 'warning'
+  | 'plus'
+  | 'close'
+  | 'list'
+  | 'trash'
+  | 'arrowLeft'
+  | 'arrowRight'
+  | 'external'
+  | 'fileText'
+  | 'filePdf'
+  | 'focus'
+  | 'panelRight'
+  | 'archive'
+  | 'edit'
+  | 'login'
+  | 'arrowDown'
+  | 'menu'
+  | 'thumbUp'
+  | 'thumbDown'
+  | 'message'
+  | 'fullscreen'
+  | 'exitFullscreen'
 
 const paths: Record<IconName, string> = {
   book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16ZM4 19.5A2.5 2.5 0 0 1 6.5 17H20M8 7h8M8 11h8',
@@ -23,6 +64,27 @@ const paths: Record<IconName, string> = {
   sparkles: 'm12 3 .9 3.1L16 7l-3.1.9L12 11l-.9-3.1L8 7l3.1-.9L12 3Zm6 9 .6 2.1L21 15l-2.4.7L18 18l-.6-2.3L15 15l2.4-.9L18 12ZM5 14l.7 2.3L8 17l-2.3.7L5 20l-.7-2.3L2 17l2.3-.7L5 14Z',
   sun: 'M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m11.4 0 1.4 1.4M4.9 4.9l1.4 1.4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
   warning: 'M12 3 2.8 20h18.4L12 3Zm0 6v4m0 3h.01',
+  plus: 'M12 5v14M5 12h14',
+  close: 'M6 6l12 12M18 6 6 18',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  arrowLeft: 'M19 12H5m6 6-6-6 6-6',
+  arrowRight: 'M5 12h14m-6-6 6 6-6 6',
+  external: 'M14 5h5v5m0-5-9 9M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5',
+  fileText: 'M6 3h8l4 4v14H6V3Zm8 0v4h4M9 12h6M9 16h4',
+  filePdf: 'M6 3h8l4 4v14H6V3Zm8 0v4h4M9 14h2.5a1.5 1.5 0 0 0 0-3H9v6',
+  focus: 'M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4M9 12h6',
+  panelRight: 'M4 4h16v16H4V4Zm10 0v16',
+  archive: 'M3 5h18v4H3V5Zm2 4v10h14V9M10 13h4',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z',
+  login: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20a8 8 0 0 1 16 0',
+  arrowDown: 'M12 5v14m-6-6 6 6 6-6',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  thumbUp: 'M7 10v11H4V10h3Zm0 0 4-7a2 2 0 0 1 3 1.7V10h5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 21H7',
+  thumbDown: 'M17 14V3h3v11h-3Zm0 0-4 7a2 2 0 0 1-3-1.7V14H5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.2 3H17',
+  message: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1Z',
+  fullscreen: 'M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3',
+  exitFullscreen: 'M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3',
 }
 
 export function Icon({ name, ...props }: { name: IconName } & SVGProps<SVGSVGElement>) {

@@ -1,0 +1,41 @@
+.navigation[class] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.navigation[class] button small { font-size: var(--font-label); }
+.workspace { display: grid; gap: 18px; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--line-faint); border-radius: 10px; background: var(--low); color: var(--text); }
+.workspace h2 { margin: 0; font: 600 28px/1.25 var(--font-editorial); }
+.workspace h3 { margin: 0; font: 600 22px/1.35 var(--font-editorial); }
+.workspace p { margin: 0; line-height: 1.6; }
+.note { color: var(--muted); font-size: var(--font-label); line-height: 1.55; }
+.actions, .toolbar, .ratings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.toolbar { justify-content: space-between; }
+.toolbar .select-field { min-width: 180px; }
+.list { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--deep); }
+.card>header { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 8px; }
+.card>header small { color: var(--muted); font-size: var(--font-label); }
+.card details>summary { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--low); color: var(--text); cursor: pointer; font-size: var(--font-control); }
+.card details>summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.card details>div { display: grid; gap: 12px; padding-top: 12px; }
+.editor { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--deep); }
+.editor label, .recall { display: grid; gap: 6px; font-size: var(--font-support); }
+.editor textarea, .recall textarea { width: 100%; min-height: 70px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--low); color: var(--text); font: inherit; line-height: 1.6; resize: vertical; }
+.editor textarea:focus-visible, .recall textarea:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.editor small { color: var(--muted); font-size: var(--font-label); }
+.error, .warning { color: var(--amber); font-size: var(--font-label); }
+.source { display: grid; gap: 12px; min-width: 0; margin-top: 10px; padding: 14px; border: 1px solid var(--line-faint); border-radius: 6px; background: var(--low); }
+.sourceText { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
+.source blockquote, .editor blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--muted); white-space: pre-wrap; line-height: 1.6; }
+.citation { display: grid; justify-items: start; gap: 8px; }
+.history { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line-faint); background: var(--low); }
+.history article { display: grid; gap: 8px; padding-block: 10px; border-bottom: 1px solid var(--line-faint); }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; }
+.stats p { display: grid; gap: 3px; }
+.stats strong { font: 600 28px/1.2 var(--font-editorial); }
+.stats span { color: var(--muted); font-size: var(--font-label); }
+.queueItems { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.queueItems button { display: grid; gap: 4px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--deep); color: var(--text); text-align: start; font: inherit; }
+.queueItems button[aria-current="true"] { border-color: var(--blue); font-weight: 700; }
+.queueItems button small { color: var(--muted); font-size: var(--font-label); }
+.queueItems button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.answer { display: grid; gap: 12px; padding: 16px; border-left: 3px solid var(--blue); background: var(--deep); }
+.answer:focus { outline: 2px solid var(--text); outline-offset: 3px; }
+@media(max-width:700px) { .navigation[class] { grid-template-columns: repeat(2,minmax(0,1fr)); } .toolbar { align-items: stretch; flex-direction: column; } .actions>button, .ratings>button { flex: 1; } .card { padding: 12px; } }

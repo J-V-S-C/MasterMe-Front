@@ -1,24 +1,114 @@
 /* Visual refinement for the authenticated workspace. Structure and behavior stay in their feature styles. */
 .app-shell {
   --surface-edge: 1px solid var(--line-faint);
+  --page-max-width: 1440px;
+  --page-focus-max-width: 984px; /* 920px inner measure + 64px horizontal padding */
+  --page-focus-max-width-compact: 952px; /* 920px inner measure + 32px horizontal padding */
+  --page-gutter: 32px;
+  --page-gutter-compact: 16px;
+  --component-max-width: 100%;
 }
 .app-shell .site-header {
+  min-height: 56px;
   border-bottom: 1px solid var(--line-soft);
+  background: var(--header);
   box-shadow: none;
   backdrop-filter: none;
 }
-.brand-mark {
+.app-shell .header-content,
+.app-shell main.page-main {
+  width: 100%;
+  max-width: min(var(--page-max-width), 100%);
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+  box-sizing: border-box;
+  transition: max-width var(--motion-standard) var(--ease-out);
+}
+.app-shell main.page-main > * {
+  max-width: var(--component-max-width);
+  min-width: 0;
+}
+.app-shell .header-content {
+  min-height: 56px;
+  padding-block: 6px;
+  align-items: center;
+}
+[data-reader-focus="on"] .app-shell .header-content,
+[data-reader-focus="on"] .app-shell main.page-main {
+  max-width: min(var(--page-focus-max-width), 100%);
+}
+[data-reader-focus="on"] .app-shell {
+  background: color-mix(in srgb, var(--deep) 86%, var(--dim));
+  transition: background var(--motion-normal) ease;
+}
+@media (min-width: 851px) {
+  .app-shell .header-content {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: center;
+    gap: 16px;
+  }
+  .app-shell .site-header .brand {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .app-shell .header-controls {
+    grid-column: 3;
+    grid-row: 1;
+    min-width: 0;
+    max-width: 100%;
+    justify-self: end;
+    margin-left: 0;
+  }
+}
+@media (max-width: 850px) {
+  .app-shell .header-content,
+  .app-shell main.page-main {
+    padding-inline: var(--page-gutter-compact);
+  }
+  [data-reader-focus="on"] .app-shell .header-content,
+  [data-reader-focus="on"] .app-shell main.page-main {
+    max-width: min(var(--page-focus-max-width-compact), 100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .header-content,
+  .app-shell main.page-main {
+    transition: none;
+  }
+}
+.app-shell .header-credit-count,
+.app-shell .header-credit-mobile {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  border-color: var(--line);
   border-radius: 4px;
-  font-family: var(--font-editorial);
-  font-weight: 600;
+  background: var(--low);
+}
+.brand-mark {
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+  overflow: hidden;
   box-shadow: none;
+}
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
 }
 .brand strong { letter-spacing: -.025em; }
 .app-shell .primary-nav,
 [data-theme="dark"] .app-shell .primary-nav {
+  grid-column: 2;
+  grid-row: 1;
+  width: auto;
+  min-width: 0;
+  justify-self: center;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -27,6 +117,7 @@
 .app-shell .primary-nav a:first-child.active,
 .app-shell .primary-nav a:last-child.active,
 [data-theme="dark"] .app-shell .primary-nav a.active {
+  min-height: 44px;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -90,7 +181,7 @@
 .app-shell .graph.astrolabe { background-size: 28px 28px; }
 .app-shell .masterme-flow-node { border-width: 1px; border-radius: 4px; box-shadow: none; }
 .app-shell :is(.app-button,.material-mode button,.focus-choices > button,.confidence-scale button,.project-history button,.map-legend button,.header-logout,.mobile-menu-toggle,.select-native) {
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   box-shadow: none;
 }
 .app-shell .app-button:hover:not(:disabled),
@@ -101,7 +192,9 @@
 }
 .app-shell .app-button.primary:hover:not(:disabled) { filter: brightness(.92); box-shadow: none; }
 .app-shell :is(.material-form input,.material-form textarea,.answer-card textarea,input:not([type="range"]),textarea,select) {
+  border: 1px solid var(--line) !important;
   border-radius: 4px !important;
+  background: var(--low) !important;
   box-shadow: none;
 }
 .app-shell .select-native { background: var(--low); border-color: var(--line); }
@@ -129,28 +222,17 @@
 @media (max-width: 850px) {
   .app-shell .site-menu,
   .app-shell .site-menu.open { border-radius: 5px; box-shadow: 0 12px 30px var(--shadow); }
-  .app-shell .site-menu .primary-nav { border: 0; }
+  .app-shell .site-menu .primary-nav { border: 0; min-width: 0; width: 100%; }
   .app-shell .site-menu .primary-nav a.active { border-bottom-color: var(--blue); }
 }
 
-/* Authentication uses the same restrained control language. */
-.auth-page .auth-intro .brand-mark { width: 34px; height: 34px; border: 0; background: var(--blue-ink); color: var(--blue); }
-.auth-page .auth-identity { font-size: 19px; }
-.auth-page .auth-identity strong { color: var(--blue-ink); }
-.auth-page .auth-area-picker button { border-radius: 3px; }
-.auth-page .auth-tabs { padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
-.auth-page .auth-tabs button { height: 54px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); }
-.auth-page .auth-tabs button.selected { border-bottom-color: var(--blue); background: transparent; color: var(--text); box-shadow: none; }
-.auth-page .auth-card input { border-radius: 4px !important; background: var(--low) !important; }
-.auth-page .auth-submit { border-radius: 4px; box-shadow: none; }
-.auth-page .auth-feedback { border-radius: 3px; }
+/* Authentication uses the same Washi instrument control language. */
+.auth-page .auth-identity .brand-mark { width: 32px; height: 32px; border: 0; background: transparent; }
+.auth-page .auth-identity { font-size: 18px; }
+.auth-page .auth-identity strong { color: var(--text); }
 .select-field.compact { width: 82px; min-width: 82px; }
 .select-field.compact .select-native { min-height: 38px; padding: 4px 24px 4px 8px; }
 .select-field.compact .select-chevron { right: 4px; }
-.auth-preferences .select-field { grid-column: 1; grid-row: 1 / span 2; min-width: 0; }
-.auth-preferences .select-label { color: var(--blue-ink); font-size: 14px; }
-.auth-preferences .select-native { min-height: 44px; background: var(--low); color: var(--text); }
-.auth-page .password-toggle { border-radius: 3px; }
 
 /* The focus edge follows the control border, with no detached halo. */
 .app-shell :is(input,textarea,select):focus,

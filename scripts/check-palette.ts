@@ -36,6 +36,13 @@ for (const path of files) {
     }
   }
   if (path.endsWith('.css')) {
+    // Product rule: no rendered text below 14px.
+    for (const match of content.matchAll(/(?:font-size|font)\s*:\s*[^;}]*?(?<![\w./-])(\d+(?:\.\d+)?)px/g)) {
+      if (Number(match[1]) < 14) {
+        const line = content.slice(0, match.index).split('\n').length
+        errors.push(`${path}:${line}: font size ${match[1]}px is below the 14px minimum`)
+      }
+    }
     for (const match of checked.matchAll(/--blue(?:-ink)?\s*:/g)) {
       const line = checked.slice(0, match.index).split('\n').length
       errors.push(`${path}:${line}: define ${match[0].slice(0, -1).trim()} only in the shared palette`)

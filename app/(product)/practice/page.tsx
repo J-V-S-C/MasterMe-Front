@@ -1,10 +1,8 @@
 import type { Metadata } from 'next'
-import { PracticeWorkspace } from '../../../components/practice/practice-workspace'
-import { PageShell } from '../../../components/shell/page-shell'
-import { Suspense } from 'react'
+import { redirect } from 'next/navigation'
 
-export const metadata: Metadata = { title: 'Praticar' }
+export const metadata: Metadata = { title: 'Revisar' }
 
-export default function PracticePage() {
-  return <PageShell active="practice"><main id="main-content" className="page-main practice-page" tabIndex={-1}><Suspense fallback={null}><PracticeWorkspace /></Suspense></main></PageShell>
+export default function PracticeRedirectPage() {
+  redirect('/review')
 }

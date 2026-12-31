@@ -4,7 +4,10 @@ const nextConfig: NextConfig = {
   agentRules: false,
   reactStrictMode: true,
   allowedDevOrigins: ['127.0.0.1'],
-  experimental: { useTypeScriptCli: false },
+  experimental: {
+    useTypeScriptCli: false,
+    agentUpgrade: 'security',
+  },
   async redirects() {
     // Keep existing bookmarks and payment-provider return URLs working while
     // the backend switches its configured return path to /payment/return.

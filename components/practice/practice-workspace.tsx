@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, type ConceptConfidence, type ConceptPerformance, type FocusedDrillPreview, type KnowledgeNode, type LearningEvidence, type MaterialSummary, type PracticeFocusMode, type PracticeFocusPreview, type PracticeProject } from '../../lib/api';
 import { getActiveMaterialId, saveActiveMaterialId } from '../../lib/study/active-material';
-import { setConceptHidden, useHiddenConceptIds } from '../../lib/study/hidden-concepts';
+import { useConceptVisibility } from '../../lib/study/hidden-concepts';
 import { Icon } from '../ui/icons';
 import { useI18n } from '../../lib/localization/i18n';
 import { LoadingSkeleton } from '../ui/loading-skeleton';
@@ -16,6 +16,7 @@ import { useRealtimeRefresh } from '../providers/realtime-provider';
 import { useBilling } from '../providers/billing-provider';
 import { StudyDepth } from '../study/study-depth';
 import { InfoNote } from '../ui/info-note';
+import { ConceptVisibilityNotice } from '../study/concept-visibility-notice';
 
 type FocusChoice = 'AUTOMATIC' | 'MANUAL';
 const errorMessage = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
@@ -38,7 +39,8 @@ export function PracticeWorkspace() {
   const { refresh: refreshBilling } = useBilling();
   const [materials, setMaterials] = useState<MaterialSummary[]>([]);
   const [materialId, setMaterialId] = useState('');
-  const hiddenConceptIds = useHiddenConceptIds(materialId);
+  const visibility = useConceptVisibility(materialId);
+  const hiddenConceptIds = visibility.hiddenIds;
   const [nodes, setNodes] = useState<KnowledgeNode[]>([]);
   const [confidences, setConfidences] = useState<ConceptConfidence[]>([]);
   const [performance, setPerformance] = useState<ConceptPerformance[]>([]);
@@ -212,8 +214,9 @@ export function PracticeWorkspace() {
   return <>
     <WorkspaceHeading className="practice-hero" eyebrow={t('practiceKicker')} title={t('practiceTitle')} description={t('practiceDescription')} aside={<SelectField label={t('material')} icon="document" value={materialId} options={materials.map(({ id, title }) => ({ value: id, label: title }))} onValueChange={(id) => { saveActiveMaterialId(id); setMaterialId(id); }} />} />
     {error && <p className="form-error practice-error" role="alert">{error}</p>}
+    <ConceptVisibilityNotice legacyCount={visibility.legacyIds.length} error={visibility.error} saving={visibility.saving} onImport={visibility.importLegacy} onRetry={visibility.reload} />
     {loadingMaterial ? <LoadingSkeleton variant="practice" contentOnly /> : !nodes.length ? <section className="empty-state"><Icon name="brain" /><h1>{t('noConcepts')}</h1><p>{t('extractBeforePractice')}</p><Link className="exercise-link" href={`/study?material=${materialId}`}>{t('openMaterial')}</Link></section> : <>
-      {activeHiddenNodes.length > 0 && <details className="practice-hidden"><summary>{locale === 'pt-BR' ? `Conceitos ocultos (${activeHiddenNodes.length})` : `Hidden concepts (${activeHiddenNodes.length})`}</summary><div>{activeHiddenNodes.map((node) => <button type="button" key={node.concept.id} onClick={() => setConceptHidden(materialId, node.concept.id, false)}>{locale === 'pt-BR' ? 'Restaurar' : 'Restore'} {node.concept.name}</button>)}</div></details>}
+      {activeHiddenNodes.length > 0 && <details className="practice-hidden"><summary>{locale === 'pt-BR' ? `Conceitos ocultos (${activeHiddenNodes.length})` : `Hidden concepts (${activeHiddenNodes.length})`}</summary><div>{activeHiddenNodes.map((node) => <button type="button" key={node.concept.id} disabled={visibility.saving} onClick={() => void visibility.changeVisibility(node.concept.id, false)}>{locale === 'pt-BR' ? 'Restaurar' : 'Restore'} {node.concept.name}</button>)}</div></details>}
       <div className="practice-mode" role="group" aria-label={locale === 'pt-BR' ? 'Modo de prática' : 'Practice mode'}>
         <ActionButton variant={practiceMode === 'DRILL' ? 'primary' : 'secondary'} aria-pressed={practiceMode === 'DRILL'} onClick={() => setPracticeMode('DRILL')}>{locale === 'pt-BR' ? 'Exercício focado' : 'Focused drill'}</ActionButton>
         <ActionButton variant={practiceMode === 'PROJECT' ? 'primary' : 'secondary'} aria-pressed={practiceMode === 'PROJECT'} onClick={() => setPracticeMode('PROJECT')}>{locale === 'pt-BR' ? 'Ideia de projeto' : 'Project idea'}</ActionButton>

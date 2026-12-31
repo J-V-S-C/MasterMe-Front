@@ -4,12 +4,13 @@ import type { KnowledgeNode } from '../../lib/api';
 import { useI18n } from '../../lib/localization/i18n';
 import styles from './concept-browser.module.css';
 
-export function ConceptBrowser({ nodes, selectedId, hiddenIds = [], onSelect, onHide }: {
+export function ConceptBrowser({ nodes, selectedId, hiddenIds = [], onSelect, onHide, savingVisibility = false }: {
   nodes: KnowledgeNode[];
   selectedId: string;
   hiddenIds?: string[];
   onSelect: (id: string) => void;
   onHide?: (id: string, hidden: boolean) => void;
+  savingVisibility?: boolean;
 }) {
   const { locale } = useI18n();
   const visible = nodes.filter((node) => !hiddenIds.includes(node.concept.id));
@@ -26,8 +27,8 @@ export function ConceptBrowser({ nodes, selectedId, hiddenIds = [], onSelect, on
         className={styles.item}
         aria-current={node.concept.id === selectedId ? 'true' : undefined}
         onClick={() => onSelect(node.concept.id)}
-      ><span>{node.concept.name}</span>{node.concept.id === selectedId && <small>{locale === 'pt-BR' ? 'Em estudo' : 'Studying'}</small>}</button>{onHide && <button type="button" className={styles.hide} aria-label={`${locale === 'pt-BR' ? 'Ocultar' : 'Hide'} ${node.concept.name}`} onClick={() => onHide(node.concept.id, true)}>{locale === 'pt-BR' ? 'Ocultar' : 'Hide'}</button>}</div>)}
+      ><span>{node.concept.name}</span>{node.concept.id === selectedId && <small>{locale === 'pt-BR' ? 'Em estudo' : 'Studying'}</small>}</button>{onHide && <button type="button" className={styles.hide} disabled={savingVisibility} aria-label={`${locale === 'pt-BR' ? 'Ocultar' : 'Hide'} ${node.concept.name}`} onClick={() => onHide(node.concept.id, true)}>{locale === 'pt-BR' ? 'Ocultar' : 'Hide'}</button>}</div>)}
     </div>
-    {hidden.length > 0 && <details className={styles.hidden}><summary>{locale === 'pt-BR' ? `Ocultos (${hidden.length})` : `Hidden (${hidden.length})`}</summary><div>{hidden.map((node) => <div key={node.concept.id}><span>{node.concept.name}</span><button type="button" onClick={() => onHide?.(node.concept.id, false)}>{locale === 'pt-BR' ? 'Restaurar' : 'Restore'}</button></div>)}</div></details>}
+    {hidden.length > 0 && <details className={styles.hidden}><summary>{locale === 'pt-BR' ? `Ocultos (${hidden.length})` : `Hidden (${hidden.length})`}</summary><div>{hidden.map((node) => <div key={node.concept.id}><span>{node.concept.name}</span><button type="button" disabled={savingVisibility} onClick={() => onHide?.(node.concept.id, false)}>{locale === 'pt-BR' ? 'Restaurar' : 'Restore'}</button></div>)}</div></details>}
   </div>;
 }

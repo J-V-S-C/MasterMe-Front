@@ -90,6 +90,43 @@ describe('frontend HTTP contract', () => {
     ]);
   });
 
+  test('reads guidance without caching and reveals only the requested server level', async () => {
+    const requests: Array<{ url: string; method?: string; body?: BodyInit | null; cache?: RequestCache; signal?: AbortSignal | null }> = [];
+    globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+      requests.push({ url: String(input), method: init?.method, body: init?.body, cache: init?.cache, signal: init?.signal });
+      return new Response(JSON.stringify({ data: null }), { status: 200 });
+    }, { preconnect: () => {} });
+    const controller = new AbortController();
+    await api.sessionGuidance('session-a', controller.signal);
+    await api.sessionGuidance('session-a');
+    await api.revealSessionGuidance('session-a', 2);
+    expect(requests).toEqual([
+      { url: '/api/sessions/session-a/guidance', method: 'GET', body: undefined, cache: 'no-store', signal: controller.signal },
+      { url: '/api/sessions/session-a/guidance', method: 'GET', body: undefined, cache: 'no-store', signal: undefined },
+      { url: '/api/sessions/session-a/guidance', method: 'POST', body: JSON.stringify({ level: 2 }), cache: 'no-store', signal: undefined },
+    ]);
+  });
+
+  test('keeps chapter corrections and concept visibility in owner-checked server contracts', async () => {
+    const calls: Array<{ url: string; method?: string; body?: BodyInit | null; cache?: RequestCache }> = [];
+    globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method, body: init?.body, cache: init?.cache });
+      return new Response(JSON.stringify({ data: { revision: 2, units: [], hiddenConceptIds: [] } }), { status: 200 });
+    }, { preconnect: () => {} });
+    await api.outlineState('material-a');
+    await api.updateOutline('material-a', { expectedRevision: 1, units: [{ id: 'section-a', title: 'Corrected title' }] });
+    await api.conceptVisibility('material-a');
+    await api.conceptVisibility('material-a');
+    await api.setConceptVisibility('concept-a', true);
+    expect(calls).toEqual([
+      { url: '/api/learning/materials/material-a/outline-state', method: 'GET', body: undefined, cache: 'no-store' },
+      { url: '/api/learning/materials/material-a/outline', method: 'PATCH', body: JSON.stringify({ expectedRevision: 1, units: [{ id: 'section-a', title: 'Corrected title' }] }), cache: 'no-store' },
+      { url: '/api/learning/materials/material-a/concept-visibility', method: 'GET', body: undefined, cache: 'no-store' },
+      { url: '/api/learning/materials/material-a/concept-visibility', method: 'GET', body: undefined, cache: 'no-store' },
+      { url: '/api/learning/concepts/concept-a/visibility', method: 'PATCH', body: JSON.stringify({ hidden: true }), cache: 'no-store' },
+    ]);
+  });
+
   test('cancels extraction with DELETE', async () => {
     const calls: Array<[string, string | undefined]> = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
