@@ -61,6 +61,9 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/',
   },
+  verification: {
+    google: 'GXDiH5ihUjSQF1T8aykoEz08ztU9PdyaiF9uljAN6WQ',
+  },
 }
 
 const bootThemeScript =
