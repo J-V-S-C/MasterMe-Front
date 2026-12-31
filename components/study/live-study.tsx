@@ -3,7 +3,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from 'next/link';
-import { ApiError, api, uploadMaterial, type AnswerAssistance, type DueReview, type EditorialUnit, type KnowledgeNode, type Material, type MaterialKind, type MaterialSummary, type StudySession } from "../../lib/api";
+import { ApiError, api, uploadMaterial, type AnswerAssistance, type Attempt, type DueReview, type EditorialUnit, type KnowledgeNode, type Material, type MaterialKind, type MaterialSummary, type StudySession } from "../../lib/api";
 import { MAX_MATERIAL_TITLE_LENGTH, MAX_PASTED_MATERIAL_LENGTH, MAX_STUDY_ANSWER_LENGTH, MIN_EXPLANATION_LENGTH } from '../../lib/validation/input-limits';
 import { type ExtractionProgress } from "../../lib/study/extraction-progress";
 import { useMaterialExtraction } from "../../lib/study/use-material-extraction";
@@ -13,7 +13,7 @@ import { SelectField } from "../ui/select-field";
 import { ActionButton } from "../ui/action-button";
 import { PdfBookViewer } from "./pdf-book-viewer";
 import { getActiveMaterialId, saveActiveMaterialId } from "../../lib/study/active-material";
-import { getHiddenConceptIds, setConceptHidden, useHiddenConceptIds } from '../../lib/study/hidden-concepts';
+import { getHiddenConceptIds, loadConceptVisibility, useConceptVisibility } from '../../lib/study/hidden-concepts';
 import { InfoNote } from '../ui/info-note';
 import { studyState } from "../../lib/study/study-state";
 import { useI18n } from "../../lib/localization/i18n";
@@ -21,6 +21,9 @@ import { useRealtimeRefresh } from "../providers/realtime-provider";
 import { useBilling } from "../providers/billing-provider";
 import { ConceptBrowser } from "./concept-browser";
 import { StudyDepth } from "./study-depth";
+import { StudyGuidance } from './study-guidance';
+import { ConceptVisibilityNotice } from './concept-visibility-notice';
+import { ChapterWorkspace } from './chapter-workspace';
 import { LearningAnalysis } from './learning-analysis';
 
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
@@ -59,11 +62,14 @@ export function LiveStudy() {
   const [materialId, setMaterialId] = useState("");
   const [material, setMaterial] = useState<Material | null>(null);
   const [outline, setOutline] = useState<EditorialUnit[]>([]);
+  const [selectedUnitId, setSelectedUnitId] = useState(requestedUnitId ?? '');
+  const [readingOnly, setReadingOnly] = useState(true);
   const [extractionPreview, setExtractionPreview] = useState<{ plannedTopics: number; estimatedCredits: number } | null>(null);
   const [materialUnavailable, setMaterialUnavailable] = useState(false);
   const [nodes, setNodes] = useState<KnowledgeNode[]>([]);
   const [conceptId, setConceptId] = useState("");
-  const hiddenConceptIds = useHiddenConceptIds(materialId);
+  const visibility = useConceptVisibility(materialId);
+  const hiddenConceptIds = visibility.hiddenIds;
   const [session, setSession] = useState<StudySession | null>(null);
   const [history, setHistory] = useState<StudySession[]>([]);
   const [loadingSession, setLoadingSession] = useState(false);
@@ -102,16 +108,17 @@ export function LiveStudy() {
     const requestId = ++nodeLoadRequest.current;
     setLoadingNodes(true);
     try {
-      const [data, linkedUnits] = await Promise.all([
+      const [data, linkedUnits, hiddenIds] = await Promise.all([
         api.knowledgeMap(id),
         requestedUnitId ? api.outline(id) : Promise.resolve([]),
+        loadConceptVisibility(id).catch(() => getHiddenConceptIds(id)),
       ]);
       if (requestId !== nodeLoadRequest.current || id !== currentMaterial.current) return;
       setNodes(data);
       setConceptId((current) => {
         const requestedNode = data.find((node) => node.concept.id === requestedConceptId);
         if (requestedNode) return requestedNode.concept.id;
-        const activeData = data.filter((node) => !getHiddenConceptIds(id).includes(node.concept.id));
+        const activeData = data.filter((node) => !hiddenIds.includes(node.concept.id));
         const requestedUnit = linkedUnits.find((unit) => unit.id === requestedUnitId);
         const unitNode = requestedUnit && activeData.find((node) => node.concept.sourceOffset !== undefined && node.concept.sourceOffset >= requestedUnit.startOffset && node.concept.sourceOffset < requestedUnit.endOffset);
         if (unitNode) return unitNode.concept.id;
@@ -163,11 +170,17 @@ export function LiveStudy() {
     setHistory([]);
     setMaterial(null);
     setOutline([]);
+    setSelectedUnitId(requestedUnitId ?? '');
+    setReadingOnly(true);
     setAnswer("");
     setNodes([]);
     setConceptId("");
     setMaterialUnavailable(false);
-    void api.material(materialId).then((detail) => { if (active) setMaterial(detail); }).catch((cause: unknown) => {
+    void api.material(materialId).then((detail) => {
+      if (!active) return;
+      setMaterial(detail);
+      setReadingOnly(detail.materialKind === 'BOOK' && !requestedConceptId && !requestedReviewId);
+    }).catch((cause: unknown) => {
       if (!active) return;
       if (cause instanceof ApiError && cause.status === 404) setMaterialUnavailable(true);
       else setError(message(cause, translateRef.current('studyMaterialLoadError')));
@@ -186,6 +199,8 @@ export function LiveStudy() {
   }, [materialId, material?.id, material?.materialKind]);
 
   const selected = nodes.find((node) => node.concept.id === conceptId);
+  const selectedUnit = outline.find((unit) => unit.id === selectedUnitId);
+  const chapterNodes = selectedUnit ? nodes.filter((node) => node.concept.sourceOffset !== undefined && node.concept.sourceOffset >= selectedUnit.startOffset && node.concept.sourceOffset < selectedUnit.endOffset) : nodes;
   const words = useMemo(() => answer.trim() ? answer.trim().split(/\s+/).length : 0, [answer]);
   const hasConcepts = nodes.length > 0;
   const refreshSelectedMaterial = useCallback(async () => {
@@ -255,7 +270,7 @@ export function LiveStudy() {
   };
 
   useEffect(() => {
-    if (!selected || selected.concept.materialId !== materialId || loadingNodes) return;
+    if (!selected || selected.concept.materialId !== materialId || loadingNodes || readingOnly) return;
     const key = `${materialId}:${conceptId}`;
     if (restoredSelection.current === key) return;
     restoredSelection.current = key;
@@ -279,7 +294,7 @@ export function LiveStudy() {
     }).catch((cause: unknown) => {
       if (activeSelection.current === key) setError(message(cause, translateRef.current('studyResumeError')));
     }).finally(() => { if (activeSelection.current === key) setLoadingSession(false); });
-  }, [materialId, conceptId, selected, loadingNodes, requestedMaterialId, requestedConceptId]);
+  }, [materialId, conceptId, selected, loadingNodes, requestedMaterialId, requestedConceptId, readingOnly]);
 
   const submit = async (assistance: AnswerAssistance = { assisted: false }) => {
     if (!session) return;
@@ -323,9 +338,15 @@ export function LiveStudy() {
     setAnswer("");
     setError("");
   };
-  const hideConcept = (id: string, hidden: boolean) => {
-    setConceptHidden(materialId, id, hidden);
-    if (hidden && conceptId === id) changeConcept(nodes.find((node) => node.concept.id !== id && !hiddenConceptIds.includes(node.concept.id))?.concept.id ?? '');
+  const hideConcept = async (id: string, hidden: boolean) => {
+    const saved = await visibility.changeVisibility(id, hidden);
+    if (saved && hidden && activeSelection.current === `${materialId}:${id}`) changeConcept(chapterNodes.find((node) => node.concept.id !== id && !getHiddenConceptIds(materialId).includes(node.concept.id))?.concept.id ?? '');
+  };
+  const selectUnit = (id: string) => {
+    setSelectedUnitId(id);
+    const unit = outline.find((item) => item.id === id);
+    const choices = unit ? nodes.filter((node) => node.concept.sourceOffset !== undefined && node.concept.sourceOffset >= unit.startOffset && node.concept.sourceOffset < unit.endOffset) : nodes;
+    if (!choices.some((node) => node.concept.id === conceptId)) changeConcept(choices.find((node) => !hiddenConceptIds.includes(node.concept.id))?.concept.id ?? '');
   };
   const changeAnswer = (value: string) => {
     setAnswer(value);
@@ -401,17 +422,19 @@ export function LiveStudy() {
         </div>
       </div>}
     </section>
-    {selected && selected.concept.generatedLocale !== locale && hiddenLocaleNotices !== null && !hiddenLocaleNotices.includes(`${selected.concept.id}:${locale}`) && <div className="localize-notice"><section className="localize-callout"><Icon name="warning" /><div><strong>{t('localizeTitle')}</strong><span>{t('localizeDescription')}</span></div><ActionButton variant="secondary" disabled={localizing} onClick={() => void localize()}>{localizing ? t('localizing') : t('localizeAction')}</ActionButton></section><ActionButton variant="ghost" size="small" className="localize-hide" onClick={() => hideLocaleNotice(`${selected.concept.id}:${locale}`)}><Icon name="eyeOff" />{locale === 'pt-BR' ? 'Ocultar aviso' : 'Hide notice'}</ActionButton></div>}
+    {selected && !readingOnly && selected.concept.generatedLocale !== locale && hiddenLocaleNotices !== null && !hiddenLocaleNotices.includes(`${selected.concept.id}:${locale}`) && <div className="localize-notice"><section className="localize-callout"><Icon name="warning" /><div><strong>{t('localizeTitle')}</strong><span>{t('localizeDescription')}</span></div><ActionButton variant="secondary" disabled={localizing} onClick={() => void localize()}>{localizing ? t('localizing') : t('localizeAction')}</ActionButton></section><ActionButton variant="ghost" size="small" className="localize-hide" onClick={() => hideLocaleNotice(`${selected.concept.id}:${locale}`)}><Icon name="eyeOff" />{locale === 'pt-BR' ? 'Ocultar aviso' : 'Hide notice'}</ActionButton></div>}
     <details className="material-creator">
       <summary><span><Icon name="document" />{t('addMaterial')}</span><small>Texto, PDF, Markdown ou TXT <Icon name="chevron" /></small></summary>
       <MaterialForm title={title} content={content} creating={creating} uploadProgress={uploadProgress} onTitleChange={setTitle} onContentChange={setContent} onSubmit={createMaterial} onUpload={uploadFile} error="" compact />
     </details>
     </section>
+    {material && <ChapterWorkspace key={material.id} material={material} outline={outline} selectedUnitId={selectedUnitId} onSelectUnit={selectUnit} onOutlineChange={setOutline} onReadingChange={setReadingOnly} onStartQuestions={() => setReadingOnly(false)} />}
     {dueReviews.length > 0 && <section className="study-due-reviews" aria-labelledby="study-due-title"><div><span className="eyebrow">{locale === 'pt-BR' ? 'Retomada' : 'Recall'}</span><strong id="study-due-title">{locale === 'pt-BR' ? `${dueReviews.length} ${dueReviews.length === 1 ? 'revisão disponível' : 'revisões disponíveis'}` : `${dueReviews.length} review${dueReviews.length === 1 ? '' : 's'} due`}</strong><small>{locale === 'pt-BR' ? 'Sugestões até você começar. A conclusão de uma tarefa não altera as evidências.' : 'Suggestions until you start. Completing a task does not change evidence.'}</small></div><div>{dueReviews.slice(0, 3).map((review) => <Link key={review.id} href={`/study?material=${review.materialId}&concept=${review.conceptId}&review=${review.id}`}>{review.conceptName}<small>{review.materialTitle}</small></Link>)}</div></section>}
     {error && <p className="form-error" role="alert">{error}</p>}
+    <ConceptVisibilityNotice legacyCount={visibility.legacyIds.length} error={visibility.error} saving={visibility.saving} onImport={visibility.importLegacy} onRetry={visibility.reload} />
     {hasConcepts && (extractionActive || extraction.progress.status === 'FAILED') && <section className="extraction-partial" aria-live="polite"><div><strong>{extractionActive ? locale === 'pt-BR' ? 'Nova extração em andamento' : 'New extraction in progress' : locale === 'pt-BR' ? 'Extração interrompida' : 'Extraction stopped'}</strong><p>{extraction.progress.status === 'FAILED' ? extraction.progress.error || (locale === 'pt-BR' ? 'Tente extrair novamente no cartão do material.' : 'Retry extraction in the material card.') : locale === 'pt-BR' ? 'Você pode continuar estudando os conceitos atuais até a nova lista ficar pronta.' : 'You can keep studying the current concepts until the new list is ready.'}</p></div></section>}
     <div className="study-work-layout">
-      {!hasConcepts && (extractionActive || extraction.progress.status === "FAILED") ? <ExtractionProgressCard progress={extraction.progress} connectionLost={extraction.connectionLost} /> : <div className={`workspace-grid study-only ${hasConcepts ? "concepts-ready" : ""}`}><section className="study-pane">{hasConcepts && <div className="study-question-controls"><ConceptBrowser key={materialId} nodes={nodes} hiddenIds={hiddenConceptIds} selectedId={conceptId} onSelect={changeConcept} onHide={hideConcept} />{session?.conceptId === conceptId && <ActionButton variant="secondary" onClick={repeat} disabled={!selected || loadingSession}>{t('repeatConcept')}</ActionButton>}</div>}{session?.conceptId === conceptId ? <SessionView session={session} history={history} material={material} outline={outline} answer={answer} words={words} onAnswerChange={changeAnswer} onSubmit={submit} selectedNode={selected} submitting={submitting} onRetry={(assistance) => void submit(assistance)} error={error} reviewId={requestedReviewId ?? undefined} onRequestEdgeCase={async () => { if (!session) return; setSubmitting(true); setError(""); try { const updated = await api.requestEdgeCase(session.id); setSession(updated); setNodes((current) => current.map((node) => node.concept.id === updated.conceptId ? { ...node, edgeCaseStatus: updated.edgeCaseStatus } : node)); void refreshBilling(); } catch (cause: unknown) { setError(message(cause, t('studyEdgeError'))); } finally { setSubmitting(false); } }} /> : hasConcepts && selected ? <div className="study-loading" role="status"><p>{loadingSession ? t('loadingQuestion') : locale === 'pt-BR' ? 'A pergunta ainda não foi carregada.' : 'The question has not loaded yet.'}</p>{!loadingSession && <><small>{locale === 'pt-BR' ? 'Uma nova tentativa usa 1 crédito de IA.' : 'Another attempt uses 1 AI credit.'}</small><ActionButton variant="secondary" onClick={() => void begin()}>{t('retry')}</ActionButton></>}</div> : <section className="empty-state compact"><Icon name="brain" /><h1>{hasConcepts ? locale === 'pt-BR' ? 'Todos os conceitos estão ocultos' : 'All concepts are hidden' : t('contextNotExtracted')}</h1><p>{hasConcepts ? locale === 'pt-BR' ? 'Abra Ocultos acima para restaurar um conceito.' : 'Open Hidden above to restore a concept.' : t('contextNotExtractedDescription')}</p></section>}</section></div>}
+      {!readingOnly && (!hasConcepts && (extractionActive || extraction.progress.status === "FAILED") ? <ExtractionProgressCard progress={extraction.progress} connectionLost={extraction.connectionLost} /> : <div className={`workspace-grid study-only ${hasConcepts ? "concepts-ready" : ""}`}><section className="study-pane">{hasConcepts && <div className="study-question-controls"><ConceptBrowser key={`${materialId}:${selectedUnitId}`} nodes={chapterNodes} hiddenIds={hiddenConceptIds} savingVisibility={visibility.saving} selectedId={conceptId} onSelect={changeConcept} onHide={hideConcept} />{session?.conceptId === conceptId && <ActionButton variant="secondary" onClick={repeat} disabled={!selected || loadingSession}>{t('repeatConcept')}</ActionButton>}</div>}{session?.conceptId === conceptId ? <SessionView session={session} history={history} material={material} outline={outline} answer={answer} words={words} onAnswerChange={changeAnswer} onSubmit={submit} selectedNode={selected} submitting={submitting} onRetry={(assistance) => void submit(assistance)} error={error} reviewId={requestedReviewId ?? undefined} onRequestEdgeCase={async () => { if (!session) return; setSubmitting(true); setError(""); try { const updated = await api.requestEdgeCase(session.id); setSession(updated); setNodes((current) => current.map((node) => node.concept.id === updated.conceptId ? { ...node, edgeCaseStatus: updated.edgeCaseStatus } : node)); void refreshBilling(); } catch (cause: unknown) { setError(message(cause, t('studyEdgeError'))); } finally { setSubmitting(false); } }} /> : hasConcepts && selected ? <div className="study-loading" role="status"><p>{loadingSession ? t('loadingQuestion') : locale === 'pt-BR' ? 'A pergunta ainda não foi carregada.' : 'The question has not loaded yet.'}</p>{!loadingSession && <><small>{locale === 'pt-BR' ? 'Uma nova tentativa usa 1 crédito de IA.' : 'Another attempt uses 1 AI credit.'}</small><ActionButton variant="secondary" onClick={() => void begin()}>{t('retry')}</ActionButton></>}</div> : <section className="empty-state compact"><Icon name="brain" /><h1>{hasConcepts ? chapterNodes.length === 0 ? locale === 'pt-BR' ? 'Nenhum conceito localizado nesta seção' : 'No concepts located in this section' : locale === 'pt-BR' ? 'Todos os conceitos estão ocultos' : 'All concepts are hidden' : t('contextNotExtracted')}</h1><p>{hasConcepts ? chapterNodes.length === 0 ? locale === 'pt-BR' ? 'Leia a fonte ou escolha Todos os conceitos. Conceitos sem localização confiável aparecem apenas na lista completa.' : 'Read the source or choose All concepts. Concepts without reliable locations appear only in the complete list.' : locale === 'pt-BR' ? 'Abra Ocultos acima para restaurar um conceito.' : 'Open Hidden above to restore a concept.' : t('contextNotExtractedDescription')}</p></section>}</section></div>)}
     </div>
     </>}
   </>;
@@ -422,14 +445,16 @@ export function SessionView({ session, history = [], material, outline = [], ans
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpOpened, setHelpOpened] = useState(false);
   const [sourceOpened, setSourceOpened] = useState(false);
+  const [guidanceAssistance, setGuidanceAssistance] = useState<AnswerAssistance | null>(null);
   const [level, setLevel] = useState<'EXPLAIN' | 'REASONING' | 'APPLICATION' | 'CHALLENGE' | 'RETENTION'>(reviewId ? 'RETENTION' : 'EXPLAIN');
   const activityPickerRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { setHelpOpen(false); setHelpOpened(false); setSourceOpened(false); setLevel(reviewId ? 'RETENTION' : 'EXPLAIN'); }, [session.id, reviewId]);
+  useEffect(() => { setHelpOpen(false); setHelpOpened(false); setSourceOpened(false); setGuidanceAssistance(null); setLevel(reviewId ? 'RETENTION' : 'EXPLAIN'); }, [session.id, reviewId]);
+  const initialGuidance = level === 'EXPLAIN' ? guidanceAssistance : null;
   const assistance: AnswerAssistance = {
-    assisted: helpOpened || sourceOpened,
-    assistanceLevel: sourceOpened ? 3 : helpOpened ? 2 : 0,
-    hintsUsed: [...(helpOpened ? ['concept-summary'] : []), ...(sourceOpened ? ['source-excerpt'] : [])],
-    solutionRevealed: false,
+    assisted: helpOpened || sourceOpened || initialGuidance?.assisted === true,
+    assistanceLevel: Math.max(sourceOpened ? 3 : helpOpened ? 2 : 0, initialGuidance?.assistanceLevel ?? 0),
+    hintsUsed: [...new Set([...(initialGuidance?.hintsUsed ?? []), ...(helpOpened ? ['concept-summary'] : []), ...(sourceOpened ? ['source-excerpt'] : [])])],
+    solutionRevealed: initialGuidance?.solutionRevealed ?? false,
   };
   const explanationView = level === 'EXPLAIN' || level === 'CHALLENGE';
   const edgeActive = level === 'CHALLENGE' && session.state === "EXPLANATION_PASSED" && (session.edgeCaseStatus === "READY" || session.edgeCaseStatus === "REVIEW");
@@ -460,6 +485,7 @@ export function SessionView({ session, history = [], material, outline = [], ans
       <div className="eyebrow"><span className="challenge">{level === 'CHALLENGE' ? t('edgeChallenge') : level === 'EXPLAIN' ? t('nodeChallenge') : locale === 'pt-BR' ? 'Pergunta de estudo' : 'Study question'}</span></div>
       {reviewId && <p className="review-mode-note"><Icon name="clock" />{locale === 'pt-BR' ? 'Revisão programada. Tente recordar sem consultar a fonte; se precisar de ajuda, ela será registrada e o próximo intervalo não será ampliado.' : 'Scheduled review. Try to recall without the source; if you need help, it will be recorded and the next interval will not expand.'}</p>}
       {explanationView && <h2>{level === 'CHALLENGE' ? session.edgeCaseChallenge?.question ?? (submitting ? t('preparing') : t('prepareEdge')) : session.question.text}</h2>}
+      {level === 'EXPLAIN' && <StudyGuidance key={session.id} sessionId={session.id} disabled={submitting || completed} onAssistance={setGuidanceAssistance} />}
       {questionTools}
       {edgeActive && session.edgeCaseChallenge && <p className="edge-scenario">{session.edgeCaseChallenge.scenario}</p>}
       {explanationView && <InfoNote>{edgeActive ? t('testLimits') : t('explainMechanism')} {t('minimumAnswer')}</InfoNote>}
@@ -468,9 +494,16 @@ export function SessionView({ session, history = [], material, outline = [], ans
     {selectedNode && !explanationView && <StudyDepth key={`${selectedNode.concept.id}:${level}:${session?.id ?? ''}`} node={selectedNode} activity={level} reviewId={reviewId} questionVariant={reviewId ? 1 : session?.question.bundleVariant ?? 0} questionTools={questionTools} activityPicker={activityPicker} conceptHelpOpened={helpOpened} sourceOpened={sourceOpened} />}
     </div>
     {error && level === 'CHALLENGE' && <p role="alert">{error}</p>}
-    {latest && <section id="study-diagnostic" className="diagnostic-card concise" tabIndex={-1}><header><h2>{t('diagnostic')}</h2><small className={latest.evaluation.status.toLowerCase()}>{statusLabel}</small></header><div className="diagnostic-points"><article><strong>{t('correctPoint')}</strong><p>{latest.evaluation.strength ?? latest.evaluation.feedback}</p></article>{latest.evaluation.status !== 'PASSED' && <article><strong>{t('missingPoint')}</strong><p>{latest.evaluation.gap ?? latest.evaluation.logicalBreak ?? latest.evaluation.missingPremises[0] ?? latest.evaluation.feedback}</p></article>}<article><strong>{t('nextStep')}</strong>{selectedNode && <span className="next-step-concept">{t('concept')}: {selectedNode.concept.name}</span>}<p>{latest.evaluation.nextAction ?? latest.evaluation.feedback}</p></article></div>{session.edgeCaseStatus !== "NOT_REQUESTED" && <div className="edge-case-status"><Icon name="warning" /><div><span>{t('edgeChallenge')}</span><p>{session.edgeCaseChallenge?.question}</p></div></div>}</section>}
-    {history.some((item) => item.attempts.length > 0) && <details className="study-history"><summary>{t('savedExplanations')} ({history.filter((item) => item.attempts.length > 0).length})</summary><div>{history.filter((item) => item.attempts.length > 0).map((item) => <article key={item.id}><h3>{new Date(item.createdAt).toLocaleDateString(locale)} · {item.state === 'EXPLANATION_PASSED' ? t('statusPassed') : t('statusIncomplete')}</h3><p>{item.question.text}</p>{item.attempts.map((attempt, index) => <div key={`${item.id}-${index}`}><strong>{attempt.stage === 'INITIAL' ? t('yourExplanation') : t('yourEdgeAnswer')}</strong><p>{attempt.answer}</p><strong>{t('diagnostic')}</strong><p>{attempt.evaluation.feedback}</p></div>)}</article>)}</div></details>}
+    {latest && <section id="study-diagnostic" className="diagnostic-card concise" tabIndex={-1}><header><h2>{t('diagnostic')}</h2><small className={latest.evaluation.status.toLowerCase()}>{statusLabel}</small></header><AttemptAssistanceNote attempt={latest} /><div className="diagnostic-points"><article><strong>{t('correctPoint')}</strong><p>{latest.evaluation.strength ?? latest.evaluation.feedback}</p></article>{latest.evaluation.status !== 'PASSED' && <article><strong>{t('missingPoint')}</strong><p>{latest.evaluation.gap ?? latest.evaluation.logicalBreak ?? latest.evaluation.missingPremises[0] ?? latest.evaluation.feedback}</p></article>}<article><strong>{t('nextStep')}</strong>{selectedNode && <span className="next-step-concept">{t('concept')}: {selectedNode.concept.name}</span>}<p>{latest.evaluation.nextAction ?? latest.evaluation.feedback}</p></article></div>{session.edgeCaseStatus !== "NOT_REQUESTED" && <div className="edge-case-status"><Icon name="warning" /><div><span>{t('edgeChallenge')}</span><p>{session.edgeCaseChallenge?.question}</p></div></div>}</section>}
+    {history.some((item) => item.attempts.length > 0) && <details className="study-history"><summary>{t('savedExplanations')} ({history.filter((item) => item.attempts.length > 0).length})</summary><div>{history.filter((item) => item.attempts.length > 0).map((item) => <article key={item.id}><h3>{new Date(item.createdAt).toLocaleDateString(locale)} · {item.state === 'EXPLANATION_PASSED' ? t('statusPassed') : t('statusIncomplete')}</h3><p>{item.question.text}</p>{item.attempts.map((attempt, index) => <div key={`${item.id}-${index}`}><strong>{attempt.stage === 'INITIAL' ? t('yourExplanation') : t('yourEdgeAnswer')}</strong><p>{attempt.answer}</p><strong>{t('diagnostic')}</strong><p>{attempt.evaluation.feedback}</p><AttemptAssistanceNote attempt={attempt} /></div>)}</article>)}</div></details>}
   </>;
+}
+
+function AttemptAssistanceNote({ attempt }: { attempt: Pick<Attempt, 'assisted' | 'solutionRevealed'> }) {
+  const { locale } = useI18n();
+  if (attempt.solutionRevealed) return <p className="tip">{locale === 'pt-BR' ? 'Resposta comentada revelada · resposta assistida.' : 'Worked answer revealed · assisted answer.'}</p>;
+  if (attempt.assisted === undefined) return null;
+  return <p className="tip">{attempt.assisted ? locale === 'pt-BR' ? 'Resposta com ajuda.' : 'Answer with help.' : locale === 'pt-BR' ? 'Resposta sem ajuda declarada.' : 'Answer without declared help.'}</p>;
 }
 
 function SourceDisclosure({ material, outline, node, onOpen }: { material?: Material | null; outline: EditorialUnit[]; node: KnowledgeNode; onOpen?: () => void }) {

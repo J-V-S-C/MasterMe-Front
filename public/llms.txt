@@ -1,0 +1,18 @@
+# MasterMe
+
+> Calm, instrument-grade workspace for reading technical books deeply and retaining core mental models for months.
+
+## Overview
+MasterMe converts dense technical PDFs, DRM-free EPUBs, Markdown, and TXT files into comfortable reflowable typography synced 1-to-1 with original PDF pages. It combines focused reading with grounded AI chapter blueprints, 10-second micro-checks, zero-spoiler explanations, and spaced-repetition retrieval.
+
+## Core Capabilities
+- **1-to-1 Synced Reflowable & Original PDF Reader:** Switch seamlessly between clean reflowable text and original PDF pages with persistent reading position and fixed page-turn navigation.
+- **On-Demand Chapter Blueprints:** Structured Skim and Master guides grounded strictly in the reader's uploaded book.
+- **Inline Micro-Checks & Zero-Spoiler Explanations:** Select any paragraph or heading to request a grounded explanation or save a retrieval card anchored to that passage.
+- **Spaced Long-Term Retention (`/review`):** High-focus recall deck with written scratchpad, direct jump-back to the exact source passage, and 4-step self-rating.
+- **Bilingual UI:** Full `pt-BR` and `en-US` localization with Washi Light and Dark Sumi themes.
+
+## Architecture & Stack
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Motion, PDF.js.
+- **Backend:** Bun / Node.js API, PostgreSQL, background ingestion worker, Supabase Auth.
+- **Design System:** Instrument-grade editorial layout (`1440px` active / `984px` focus), `>= 14px` UI typography floor, WCAG AA/AAA contrast.

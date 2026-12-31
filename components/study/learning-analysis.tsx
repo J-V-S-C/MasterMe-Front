@@ -54,7 +54,7 @@ function recordsFor(concepts: Concept[], sessions: StudySession[], evidence: Lea
       strength: attempt.evaluation.strength ?? null,
       nextAction: attempt.evaluation.nextAction ?? null,
       evidenceQuote: attempt.evaluation.evidenceQuote ?? null,
-      solutionRevealed: false,
+      solutionRevealed: attempt.solutionRevealed ?? false,
       status: attempt.evaluation.status, activity: attempt.stage === 'INITIAL' ? 'INITIAL' : 'EDGE',
       assisted: attempt.assisted ?? null, date: attempt.createdAt,
     }));

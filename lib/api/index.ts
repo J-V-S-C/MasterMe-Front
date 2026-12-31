@@ -9,7 +9,7 @@ export type MaterialSummary = {
   title: string;
   locale: SupportedLocale;
   createdAt: string;
-  sourceType?: 'TEXT' | 'PDF' | 'MARKDOWN' | 'TXT';
+  sourceType?: 'TEXT' | 'PDF' | 'EPUB' | 'MARKDOWN' | 'TXT';
   materialKind?: MaterialKind;
 };
 export type Material = MaterialSummary & { content: string };
@@ -19,6 +19,16 @@ export type AnswerAssistance = {
   assistanceLevel?: number;
   hintsUsed?: string[];
   solutionRevealed?: boolean;
+};
+export type StudyGuidanceLevel = 1 | 2 | 3;
+export type StudyGuidanceView = {
+  level: StudyGuidanceLevel;
+  hints: Array<{ text: string; sourceQuote: string }>;
+  workedExample: {
+    steps: Array<{ text: string; sourceQuote: string }>;
+    conclusion: string;
+  } | null;
+  assistance: AnswerAssistance;
 };
 export type Attempt = {
   stage: 'INITIAL' | 'EDGE_CASE_REPLY' | 'STRESS_REPLY';
@@ -39,6 +49,17 @@ export type Attempt = {
   solutionRevealed?: boolean;
   createdAt: string;
 };
+export type InstructionPurpose = 'RECALL' | 'EXPLAIN' | 'PREDICT' | 'COMPARE' | 'APPLY' | 'EDGE_CASE' | 'PREQUESTION' | 'FREE_RECALL' | 'ELABORATE' | 'TEACH_BACK' | 'FADED_EXAMPLE' | 'MNEMONIC' | 'DIAGRAM';
+export type InstructionQuestion = {
+  id: string; materialId: string; conceptId: string; purpose: InstructionPurpose;
+  difficulty: 'FOUNDATION' | 'INTERMEDIATE' | 'ADVANCED';
+  prompt: string; objective: string; uncertainty: string; promptVersion: string;
+  selfReported: boolean; sourceExcerpt: string; sourceOffset: number | null; sourceExtractionJobId: string | null;
+  guidanceLevel: number; createdAt: string;
+};
+export type InstructionGuidance = { level: number; hints: string[]; solution: string | null; sourceQuotes: string[]; assistance: AnswerAssistance };
+export type AssessmentRevision = { id: string; evidenceId: string; reason: string; evaluatorVersion: string; evaluation: Attempt['evaluation']; createdAt: string };
+export type AssessmentHistory = { original: { id: string; prompt: string; answer: string; sourceExcerpt: string; criteria: string[]; evaluation: Attempt['evaluation']; createdAt: string }; revisions: AssessmentRevision[] };
 export type Concept = {
   id: string;
   materialId: string;
@@ -244,6 +265,134 @@ export type EditorialUnit = {
   provenance: 'HEADING' | 'PDF_OUTLINE' | 'UNSTRUCTURED' | 'STUDENT';
   pageNumber: number | null;
 };
+export type OutlineState = { revision: number; units: EditorialUnit[] };
+export type OutlineEdit = {
+  expectedRevision: number;
+  units: Array<{ id: string; title: string | null } | { title: string; startOffset: number; endOffset: number }>;
+};
+export type FeedbackTargetType = 'GENERAL' | 'QUESTION' | 'SUMMARY' | 'EXPLANATION' | 'EXTRACTION';
+export type FeedbackReasonTag =
+  | 'IRRELEVANT_QUESTION'
+  | 'TOO_LONG'
+  | 'BROKEN_TEXT'
+  | 'WRONG_LANGUAGE'
+  | 'UX_ISSUE'
+  | 'BUG'
+  | 'IDEA'
+  | 'OTHER';
+
+export type SubmitFeedbackInput = {
+  targetType: FeedbackTargetType;
+  rating: -1 | 1 | 2 | 3 | 4 | 5;
+  reasonTag?: FeedbackReasonTag | null;
+  comment?: string | null;
+  materialId?: string | null;
+  unitId?: string | null;
+  targetSnippet?: string | null;
+  routePath?: string | null;
+};
+
+export type StudyCardType = 'BASIC' | 'CLOZE';
+export type StudyCardState = 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'DELETED';
+export type CardRating = 'AGAIN' | 'HARD' | 'GOOD' | 'EASY';
+export type StudyCardContent = { type: StudyCardType; prompt: string; answer: string; sourceExcerpt: string; sourceOffset: number };
+export type StudyCard = StudyCardContent & {
+  id: string; materialId: string; unitId: string | null; front: string; state: StudyCardState; version: number;
+  sourceVersion: string | null; sourceAvailable: boolean; dueAt: string | null; createdAt: string; updatedAt: string;
+};
+export type ManualStudyCardInput = Omit<StudyCardContent, 'sourceOffset'> & {
+  unitId?: string;
+  sourceOffset?: number;
+  activate?: boolean;
+};
+export type ReviewStats = {
+  activeCards: number;
+  dueNow: number;
+  reviewedToday: number;
+  longTermCards: number;
+  booksWithCards: number;
+};
+export type ReflowBlockKind = 'heading' | 'paragraph' | 'list_item' | 'code' | 'quote';
+export type ReflowBlock = {
+  id: string;
+  kind: ReflowBlockKind;
+  level?: number;
+  text: string;
+  sourceExcerpt: string;
+  startOffset: number;
+  endOffset: number;
+};
+export type ChapterBlueprint = {
+  materialId: string;
+  unitId: string | null;
+  unitTitle: string;
+  locale: SupportedLocale;
+  readingGoal: string | null;
+  coreThesis: string;
+  mentalModels: Array<{ title: string; summary: string; whyItMatters: string }>;
+  sectionMap: Array<{
+    heading: string;
+    takeaway: string;
+    priority: 'CORE' | 'SUPPORTING' | 'SKIM';
+    anchorQuote: string;
+    anchorOffset: number | null;
+  }>;
+  microChecks: Array<{
+    id: string;
+    kind: 'RECALL' | 'PREDICT' | 'MECHANISM';
+    prompt: string;
+    answer: string;
+    sourceQuote: string;
+    anchorOffset: number | null;
+    afterBlockIndex: number;
+  }>;
+  cached: boolean;
+};
+export type ReflowPage = {
+  pageNumber: number;
+  startOffset: number;
+  endOffset: number;
+  blocks: ReflowBlock[];
+  wordCount: number;
+  estimatedMinutes: number;
+};
+export type ChapterReflowView = {
+  materialId: string;
+  unitId: string | null;
+  unitTitle: string;
+  sourceType: string;
+  pageNumber: number | null;
+  startOffset: number;
+  endOffset: number;
+  wordCount: number;
+  estimatedMinutes: number;
+  totalBookPages: number;
+  hasOriginalPages: boolean;
+  pages: ReflowPage[];
+  blocks: ReflowBlock[];
+  blueprint: ChapterBlueprint | null;
+};
+export type PassageExplanation = {
+  simpleExplanation: string;
+  analogy: string | null;
+  prerequisiteNote: string | null;
+  suggestedCard: { prompt: string; answer: string };
+  cached: boolean;
+};
+export type StudyCardRevision = { expectedVersion: number; prompt?: string; answer?: string; state?: StudyCardState };
+export type CardReveal = { reviewId: string; cardId: string; cardVersion: number; answer: string; sourceExcerpt: string; sourceOffset: number; front: string };
+export type CardReviewResult = { id: string; cardId: string; cardVersion: number; rating: CardRating; selfReported: true; intervalDays: number; dueAt: string; policyVersion: string };
+export type ReviewQueueItem = {
+  kind: 'CARD'; id: string; materialId: string; materialTitle: string; unitId: string | null; cardVersion: number; cardType: StudyCardType; front: string; dueAt: string;
+} | {
+  kind: 'OBJECTIVE'; id: string; materialId: string; materialTitle: string; conceptId: string; conceptName: string; objectiveId: string | null; dueAt: string;
+};
+export type ReviewQueue = { items: ReviewQueueItem[]; totalDue: number; remainingToday: number; policyVersion: string };
+export type StudyCardHistory = {
+  versions: Array<StudyCardContent & { version: number; state: StudyCardState; createdAt: string }>;
+  reveals: Array<{ id: string; cardVersion: number; answer: string | null; createdAt: string }>;
+  reviews: CardReviewResult[];
+};
 export type ConceptRelation = {
   id: string;
   material_id: string;
@@ -287,6 +436,12 @@ export type TaskActivity =
   | 'PRACTICE';
 export type StudyTask = {
   id: string;
+  revision?: number;
+  link?: {
+    status: 'AVAILABLE' | 'HISTORICAL' | 'UNAVAILABLE';
+    reason: 'CURRENT' | 'SOURCE_REPLACED' | 'MATERIAL_REMOVED' | 'CONCEPT_REMOVED' | 'UNIT_REMOVED' | 'REVIEW_CANCELLED' | 'REVIEW_REMOVED' | 'PROJECT_REMOVED' | 'PROCESSING_INCOMPLETE' | 'NO_REFERENCE' | 'REFERENCE_MISMATCH';
+    href: string | null;
+  };
   sort_order: number;
   title: string;
   description?: string;
@@ -452,16 +607,25 @@ async function executeCall<T>(
   method = 'GET',
   body?: unknown,
   requestHeaders?: Readonly<Record<string, string>>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const stableGet =
     method === 'GET' &&
     !path.endsWith('/status') &&
+    !path.endsWith('/guidance') &&
+    !path.endsWith('/concept-visibility') &&
+    !path.endsWith('/outline-state') &&
+    !path.endsWith('/reading-position') &&
+    !path.includes('/study-cards') &&
+    !path.startsWith('/learning/reviews/') &&
+    !path.startsWith('/reader/') &&
     !path.startsWith('/learning/today?');
   const cached = stableGet ? responseCache.get(path) : undefined;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
+      signal,
       cache: stableGet ? 'no-cache' : 'no-store',
       headers: {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -514,15 +678,23 @@ function call<T>(
   method = 'GET',
   body?: unknown,
   requestHeaders?: Readonly<Record<string, string>>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const stableGet =
     method === 'GET' &&
     !path.endsWith('/status') &&
+    !path.endsWith('/guidance') &&
+    !path.endsWith('/concept-visibility') &&
+    !path.endsWith('/outline-state') &&
+    !path.endsWith('/reading-position') &&
+    !path.includes('/study-cards') &&
+    !path.startsWith('/learning/reviews/') &&
+    !path.startsWith('/reader/') &&
     !path.startsWith('/learning/today?');
   const cached = stableGet ? responseCache.get(path) : undefined;
   if (cached && cached.expiresAt > Date.now())
     return Promise.resolve(cached.data as T);
-  if (!stableGet) return executeCall<T>(path, method, body, requestHeaders);
+  if (!stableGet) return executeCall<T>(path, method, body, requestHeaders, signal);
   const pending = inFlight.get(path);
   if (pending) return pending as Promise<T>;
   const request = executeCall<T>(path, method, body, requestHeaders).finally(
@@ -534,6 +706,7 @@ function call<T>(
 
 const uploadTypes: Record<string, string> = {
   pdf: 'application/pdf',
+  epub: 'application/epub+zip',
   md: 'text/markdown',
   markdown: 'text/markdown',
   txt: 'text/plain',
@@ -549,7 +722,7 @@ export function uploadMaterial(
   const mime = uploadTypes[extension];
   if (!mime)
     return Promise.reject(
-      new Error('Selecione um arquivo PDF, Markdown ou TXT.'),
+      new Error('Selecione um arquivo PDF, EPUB, Markdown ou TXT.'),
     );
   if (file.size > MAX_UPLOAD_BYTES)
     return Promise.reject(
@@ -602,8 +775,41 @@ export function uploadMaterial(
 }
 
 export const api = {
+  studyCards: (materialId: string, unitId?: string) => call<StudyCard[]>(`/learning/materials/${materialId}/study-cards${unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''}`),
+  generateStudyCards: (materialId: string, input: { requestId: string; unitId?: string; count?: number }) => call<{ cards: StudyCard[]; cached: boolean }>(`/learning/materials/${materialId}/study-cards/generate`, 'POST', input),
+  createStudyCard: (materialId: string, input: ManualStudyCardInput) => call<StudyCard>(`/learning/materials/${materialId}/study-cards`, 'POST', input),
+  reviseStudyCard: (id: string, input: StudyCardRevision) => call<StudyCard>(`/learning/study-cards/${id}`, 'PATCH', input),
+  studyCardHistory: (id: string) => call<StudyCardHistory>(`/learning/study-cards/${id}/history`),
+  reviewQueue: (timezone: string, limit = 20) => call<ReviewQueue>(`/learning/reviews/queue?timezone=${encodeURIComponent(timezone)}&limit=${limit}`),
+  reviewStats: (timezone: string) => call<ReviewStats>(`/learning/reviews/stats?timezone=${encodeURIComponent(timezone)}`),
+  chapterReflow: (materialId: string, unitId?: string) =>
+    call<ChapterReflowView>(`/reader/materials/${materialId}/reflow${unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''}`),
+  chapterBlueprint: (materialId: string, input: { unitId?: string; readingGoal?: string; locale?: SupportedLocale }) =>
+    call<ChapterBlueprint>(`/reader/materials/${materialId}/blueprint`, 'POST', input),
+  explainPassage: (materialId: string, input: { unitId?: string; passage: string; passageOffset: number; question?: string; locale?: SupportedLocale }) =>
+    call<PassageExplanation>(`/reader/materials/${materialId}/explain-passage`, 'POST', input),
+  revealStudyCard: (id: string, input: { requestId: string; expectedVersion: number; answer?: string }) => call<CardReveal>(`/learning/study-cards/${id}/reveal`, 'POST', input),
+  rateStudyCard: (id: string, input: { requestId: string; reviewId: string; rating: CardRating }) => call<CardReviewResult>(`/learning/study-cards/${id}/reviews`, 'POST', input),
+  studyCardReminder: (id: string, input: { action: 'POSTPONE'; days: number } | { action: 'SKIP' }) => call<{ cardId: string; dueAt: string; status: 'SCHEDULED' | 'CANCELLED' }>(`/learning/study-cards/${id}/reminder`, 'POST', input),
+  generateInstruction: (conceptId: string, input: { requestId: string; purpose: InstructionPurpose; difficulty?: InstructionQuestion['difficulty']; comparisonConceptId?: string; previousQuestionId?: string }) =>
+    call<InstructionQuestion>(`/learning/concepts/${conceptId}/instruction-questions`, 'POST', input),
+  instructionQuestion: (id: string) => call<InstructionQuestion>(`/learning/instruction-questions/${id}`),
+  instructionGuidance: (id: string) => call<InstructionGuidance | null>(`/learning/instruction-questions/${id}/guidance`),
+  revealInstructionGuidance: (id: string, level: 1 | 2 | 3 | 4) => call<InstructionGuidance>(`/learning/instruction-questions/${id}/guidance`, 'POST', { level }),
+  answerInstruction: (id: string, input: { requestId: string; answer: string; confidence?: number } & AnswerAssistance) =>
+    call<{ event: LearningEvidence; suggestion: unknown }>(`/learning/instruction-questions/${id}/answers`, 'POST', input),
+  assessments: (evidenceId: string) => call<AssessmentHistory>(`/learning/evidence/${evidenceId}/assessments`),
+  reassess: (evidenceId: string, requestId: string, reason: string) => call<AssessmentRevision>(`/learning/evidence/${evidenceId}/assessments`, 'POST', { requestId, reason }),
   outline: (materialId: string) =>
     call<EditorialUnit[]>(`/learning/materials/${materialId}/outline`),
+  outlineState: (materialId: string) =>
+    call<OutlineState>(`/learning/materials/${materialId}/outline-state`),
+  updateOutline: (materialId: string, input: OutlineEdit) =>
+    call<OutlineState>(`/learning/materials/${materialId}/outline`, 'PATCH', input),
+  conceptVisibility: (materialId: string) =>
+    call<{ hiddenConceptIds: string[] }>(`/learning/materials/${materialId}/concept-visibility`),
+  setConceptVisibility: (conceptId: string, hidden: boolean) =>
+    call<{ conceptId: string; hidden: boolean }>(`/learning/concepts/${conceptId}/visibility`, 'PATCH', { hidden }),
   readingPosition: (materialId: string) =>
     call<{ offset: number }>(
       `/learning/materials/${materialId}/reading-position`,
@@ -686,6 +892,9 @@ export const api = {
       materialId?: string | null;
       conceptId?: string | null;
       projectId?: string | null;
+      unitId?: string | null;
+      reviewId?: string | null;
+      expectedRevision?: number;
       durationMinutes?: number | null;
       scheduledAt?: string | null;
       status?: StudyTask['status'];
@@ -794,6 +1003,8 @@ export const api = {
       input,
     ),
   materials: () => call<MaterialSummary[]>('/materials'),
+  submitFeedback: (input: SubmitFeedbackInput) =>
+    call<{ id: string; createdAt: string }>('/feedback', 'POST', input),
   updateMaterialKind: (id: string, materialKind: MaterialKind) =>
     call<Material>(`/materials/${id}/kind`, 'PATCH', { materialKind }),
   material: (id: string) => call<Material>(`/materials/${id}`),
@@ -835,6 +1046,10 @@ export const api = {
     }>(`/materials/${materialId}/sessions`),
   getSession: (sessionId: string) =>
     call<StudySession>(`/sessions/${sessionId}`),
+  sessionGuidance: (sessionId: string, signal?: AbortSignal) =>
+    call<StudyGuidanceView | null>(`/sessions/${sessionId}/guidance`, 'GET', undefined, undefined, signal),
+  revealSessionGuidance: (sessionId: string, level: StudyGuidanceLevel) =>
+    call<StudyGuidanceView>(`/sessions/${sessionId}/guidance`, 'POST', { level }),
   answer: (
     sessionId: string,
     answer: string,

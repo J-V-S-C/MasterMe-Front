@@ -1,0 +1,240 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--low);
+  color: var(--text);
+  font: 600 14px/1 var(--font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+}
+
+.trigger svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.trigger:hover {
+  border-color: var(--blue);
+  background: var(--accent-soft);
+  color: var(--blue-text);
+}
+
+.dialog {
+  width: min(500px, calc(100vw - 32px));
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--low);
+  color: var(--text);
+}
+
+.dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: var(--shadow-strong);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.panel {
+  padding: 20px 22px;
+  display: grid;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.title {
+  margin: 0;
+  font: 600 20px/1.2 var(--font-display);
+  letter-spacing: var(--heading-tracking);
+  color: var(--text);
+}
+
+.closeBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.closeBtn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.closeBtn:hover {
+  border-color: var(--blue);
+  color: var(--blue-text);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.fieldset legend {
+  padding: 0;
+  color: var(--text);
+  font: 600 14px/1.3 var(--font-mono);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+  font: 600 14px/1.2 var(--font-ui);
+  cursor: pointer;
+}
+
+.chipActive {
+  border-color: var(--blue);
+  background: var(--accent-soft);
+  color: var(--blue-text);
+}
+
+.ratingRow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ratingBtn {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: 700 15px/1 var(--font-mono);
+  cursor: pointer;
+}
+
+.ratingBtnActive {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--blue-ink);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+  font: 600 14px/1.3 var(--font-mono);
+}
+
+.field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 14.5px/1.5 var(--font-ui);
+  resize: vertical;
+}
+
+.error {
+  margin: 0;
+  color: var(--amber);
+  font-size: 14px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.primaryBtn,
+.secondaryBtn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font: 600 14px/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.primaryBtn {
+  border: 1.5px solid var(--blue);
+  background: var(--blue);
+  color: var(--blue-ink);
+}
+
+.secondaryBtn {
+  border: 1.5px solid var(--line);
+  background: transparent;
+  color: var(--text);
+}
+
+.successBox {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 8px 0;
+}
+
+.successBox strong {
+  color: var(--green);
+  font: 700 16px/1.3 var(--font-display);
+}
+
+.successBox p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 1020px) {
+  .triggerText {
+    display: none;
+  }
+}

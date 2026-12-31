@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Icon } from '../ui/icons'
+import { MotionConfig } from 'motion/react'
+import { Icon, type IconName } from '../ui/icons'
 import { loginHrefFor, planLoginHref, type PlanId } from '../../lib/auth/auth-redirect'
 import type { Locale } from '../../lib/localization/i18n'
 import { ThemeToggle } from '../shell/theme-toggle'
 import { SelectField } from '../ui/select-field'
 import { BrandLink } from '../shell/brand-link'
-import { LandingTaskPreview, type LandingTaskPreviewCopy } from './landing-task-preview'
+import { LandingReaderPreview, type LandingReaderPreviewCopy } from './landing-reader-preview'
 import styles from './landing-page.module.css'
 
 type MarketingPlan = {
@@ -35,254 +36,919 @@ type LandingCopy = {
   darkTheme: string
   signIn: string
   startFree: string
-  nav: { study: string; tasks: string; practice: string; plans: string }
+  nav: { reader: string; method: string; retention: string; faq: string; plans: string }
   hero: {
-    eyebrow: string; title: string; emphasis: string; description: string; action: string; secondary: string
-    sample: string; source: string; chapter: string; excerpt: string; highlight: string; note: string
+    title: string
+    description: string
+    tags: readonly { icon: IconName; label: string }[]
   }
-  cycle: { kicker: string; title: string; description: string; steps: readonly { title: string; description: string }[] }
-  study: {
-    kicker: string; title: string; description: string; example: string; figureLabel: string
-    questions: string; history: string; material: string; concept: string; materialName: string; conceptName: string
-    questionLabel: string; question: string; answerLabel: string; answer: string
-    outcomeLabel: string; outcome: string; diagnosis: string; nextLabel: string; next: string
-    help: string; sourceAction: string; caption: string
+  demoSection: {
+    title: string
+    description: string
   }
-  history: {
-    kicker: string; title: string; description: string; example: string; chapter: string
-    recordOne: string; recordTwo: string; passed: string; incomplete: string; gap: string; action: string
+  specimen: LandingReaderPreviewCopy
+  method: {
+    title: string
+    steps: readonly { icon: IconName; title: string; description: string }[]
   }
-  tasks: { kicker: string; title: string; description: string; preview: LandingTaskPreviewCopy }
-  practice: {
-    kicker: string; title: string; description: string; example: string; drill: string; project: string
-    concept: string; conceptName: string; questionLabel: string; question: string; criterionLabel: string; criterion: string
-    responseLabel: string; responsePlaceholder: string; evaluation: string; projectTitle: string; projectDescription: string
+  retention: {
+    title: string
+    description: string
+    points: readonly string[]
+    figureLabel: string
+    bookName: string
+    citation: string
+    question: string
+    revealAction: string
+    hideAction: string
+    answerLabel: string
+    answer: string
+    sourceLabel: string
+    sourceExcerpt: string
+    ratings: readonly { key: string; label: string; hint: string }[]
   }
-  pricing: { kicker: string; title: string; description: string; freeDescription: string; featuredBadge: string; simultaneousLimits: string; creditNote: string }
+  pricing: {
+    title: string
+    description: string
+    featuredBadge: string
+    simultaneousLimits: string
+    creditNote: string
+  }
   plans: readonly MarketingPlan[]
-  faq: { kicker: string; title: string; items: readonly { question: string; answer: string; paid?: boolean }[] }
-  finalCta: { kicker: string; title: string; description: string; action: string }
-  footer: { navigationLabel: string; description: string; principles: string }
+  faq: {
+    title: string
+    items: readonly { question: string; answer: string; paid?: boolean }[]
+  }
+  finalCta: {
+    title: string
+    description: string
+    action: string
+  }
+  footer: {
+    navigationLabel: string
+  }
 }
 
 const landingCopy = {
   'pt-BR': {
-    skipContent: 'Pular para o conteúdo principal', brandLabel: 'MasterMe, página inicial', navigationLabel: 'Seções da página', mobileNavigationLabel: 'Menu de seções', menuLabel: 'Menu', languageLabel: 'Idioma', lightTheme: 'Usar tema claro', darkTheme: 'Usar tema escuro', signIn: 'Entrar', startFree: 'Começar',
-    nav: { study: 'Estudar', tasks: 'Tarefas', practice: 'Praticar', plans: 'Planos' },
+    skipContent: 'Pular para o conteúdo principal',
+    brandLabel: 'MasterMe, página inicial',
+    navigationLabel: 'Seções da página',
+    mobileNavigationLabel: 'Menu de seções',
+    menuLabel: 'Menu',
+    languageLabel: 'Idioma',
+    lightTheme: 'Usar tema claro',
+    darkTheme: 'Usar tema escuro',
+    signIn: 'Entrar',
+    startFree: 'Começar',
+    nav: { reader: 'Leitor', method: 'Método', retention: 'Revisão', faq: 'FAQ', plans: 'Planos' },
     hero: {
-      eyebrow: 'Seu material. Seu raciocínio.', title: 'Estude a partir do que você lê.', emphasis: 'Veja o que sua resposta sustenta.',
-      description: 'Traga um livro, artigo ou texto. O MasterMe organiza os trechos, faz perguntas ligadas à fonte e mostra o que ficou claro e o que merece outra tentativa.',
-      action: 'Começar gratuitamente', secondary: 'Ver como funciona', sample: 'EXEMPLO ILUSTRATIVO', source: 'Do material à pergunta', chapter: 'Capítulo 3 · Índices',
-      excerpt: 'Um índice criado primeiro por cliente e depois por data organiza os registros nessa ordem.', highlight: 'primeiro por cliente e depois por data',
-      note: 'O trecho original continua disponível enquanto você estuda.',
-    },
-    cycle: {
-      kicker: 'COMO FUNCIONA', title: 'Uma fonte, três formas de avançar.',
-      description: 'Estudar, Tarefas e Praticar usam o mesmo material. Você decide quando responder, planejar ou aplicar uma ideia.',
-      steps: [
-        { title: 'Estude um trecho', description: 'Envie PDF, Markdown ou TXT, ou cole texto. Em livros, avance pelos capítulos e escolha o conceito que quer entender.' },
-        { title: 'Marque uma intenção', description: 'Crie uma tarefa com dia, horário e duração. Ligue a tarefa ao material ou aceite uma sugestão de revisão quando fizer sentido.' },
-        { title: 'Aplique a ideia', description: 'Faça um exercício focado com feedback. Se preferir, gere um projeto curto e construa a solução no seu editor.' },
+      title: 'Pare de esquecer os livros densos que você lê.',
+      description: 'Envie seus PDFs e e-books para ler em texto limpo, gerar perguntas automáticas sobre o que você leu e fixar com revisão espaçada.',
+      tags: [
+        { icon: 'document', label: 'PDF e e-books' },
+        { icon: 'sparkles', label: 'Geração de perguntas' },
+        { icon: 'eyeOff', label: 'Sem spoilers' },
+        { icon: 'brain', label: 'Revisão espaçada' },
       ],
     },
-    study: {
-      kicker: 'ESTUDAR', title: 'A pergunta nasce do trecho. A avaliação volta a ele.',
-      description: 'Escolha um conceito, explique com suas palavras e consulte a fonte quando precisar. O feedback separa o que sua resposta sustentou do que ainda falta.',
-      example: 'EXEMPLO ILUSTRATIVO', figureLabel: 'Exemplo de pergunta e feedback do estudo', questions: 'Perguntas', history: 'Histórico e lacunas', material: 'Material', concept: 'Conceito', materialName: 'Guia de bancos de dados', conceptName: 'Índices compostos',
-      questionLabel: 'Pergunta de estudo', question: 'Por que um índice em (cliente, data) ajuda menos uma busca feita apenas por data?',
-      answerLabel: 'Sua resposta', answer: 'O índice agrupa primeiro os registros por cliente. Para procurar só pela data, essa primeira parte não ajuda a localizar o intervalo.',
-      outcomeLabel: 'Resultado da avaliação', outcome: 'Explicação aprovada', diagnosis: 'A resposta identifica a ordem das colunas e explica por que uma busca apenas pela segunda coluna perde a vantagem do índice.',
-      nextLabel: 'Próximo passo', next: 'Experimente um caso em que a busca usa cliente e data juntos.', help: 'Precisa de uma explicação?', sourceAction: 'Ler no material',
-      caption: 'Texto, resposta e avaliação são exemplos. No produto, o diagnóstico se apoia no material que você enviou.',
+    demoSection: {
+      title: 'Experimente na prática',
+      description: 'Clique em um parágrafo para explicar, leia o resumo do capítulo, teste a pergunta gerada ou vire seus cartões.',
     },
-    history: {
-      kicker: 'DENTRO DE ESTUDAR', title: 'Encontre a resposta anterior e a lacuna que ficou.',
-      description: 'O histórico guarda pergunta, resposta, feedback e fonte. As dificuldades recorrentes aparecem com as tentativas que as sustentam; você pode voltar ao conceito ou criar uma tarefa de revisão.',
-      example: 'EXEMPLO ILUSTRATIVO', chapter: 'Capítulo 3 · Índices', recordOne: 'Índices compostos', recordTwo: 'Busca por segunda coluna', passed: 'APROVADA', incomplete: 'INCOMPLETA',
-      gap: 'Falta explicar por que a primeira coluna define a entrada no índice.', action: 'No produto, você pode criar uma tarefa de revisão.',
-    },
-    tasks: {
-      kicker: 'TAREFAS', title: 'Dê um lugar ao que você pretende fazer.',
-      description: 'Escolha a data e o tempo, veja o cartão antes de salvar e mova a tarefa no quadro quando o plano mudar. Experimente esta prévia sem criar uma conta.',
-      preview: {
-        example: 'EXEMPLO INTERATIVO', title: 'Revisar índices compostos', tabs: { date: 'Data', details: 'Tempo', board: 'Quadro' }, headings: { date: 'Escolha um dia', details: 'Defina o horário e a duração', board: 'Mova o cartão' },
-        month: 'OUTUBRO 2026', shortMonth: 'out', weekdays: ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'], dateLabel: 'Data', timeLabel: 'Horário', durationLabel: 'Duração', minutes: 'min', viewBoard: 'Ver no quadro', stageLabel: 'Etapa da tarefa',
-        stages: ['A fazer', 'Em andamento', 'Concluída'], otherCards: ['Explicar isolamento', 'Rever anotações'], caption: 'Você está explorando um exemplo. Nada é salvo.',
+    specimen: {
+      figureLabel: 'Exemplo interativo do leitor refluível e marginalia do MasterMe',
+      bookTitle: 'Rápido e Devagar',
+      interactiveHint: 'Clique num parágrafo para explicar ou criar um cartão',
+      clickToSelectHint: 'Selecionar',
+      selectedBadge: '✓ Selecionado',
+      selectedCountLabel: 'bloco(s) selecionado(s)',
+      viewText: 'Texto',
+      viewPdf: 'PDF',
+      focusLabel: 'Foco',
+      fontSmaller: 'Diminuir fonte',
+      fontDefault: 'Tamanho padrão da fonte',
+      fontLarger: 'Aumentar fonte',
+      chapterTitle: 'Capítulo 1: Os dois sistemas',
+      sectionTitle: 'Sistema 1 e Sistema 2',
+      paragraphs: [
+        'Nosso cérebro opera em dois modos. O Sistema 1 funciona de forma automática e rápida, com pouco ou nenhum esforço — é o que faz você reconhecer uma expressão de raiva no rosto de alguém ou completar a frase "pão com..." sem pensar.',
+        'Já o Sistema 2 assume tarefas que exigem concentração e esforço mental, como comparar dois contratos, estacionar em uma vaga apertada ou calcular 17 × 24. Como ele consome energia, tendemos a aceitar as respostas rápidas do Sistema 1 sem questionar.',
+      ],
+      codeHeader: 'COMPARAÇÃO RÁPIDA',
+      codeLines: [
+        'Sistema 1 -> rápido, automático, intuitivo (piloto automático)',
+        'Sistema 2 -> lento, deliberado, analítico (atenção ativa)',
+        'Armadilha -> confiar no piloto automático em decisões complexas',
+      ],
+      pdfCaption: 'No produto, "PDF" exibe a página real do livro em sincronia 1 para 1 com o texto limpo.',
+      pdfNote: 'Prévia ilustrativa sincronizada · Página 29',
+      explainAction: 'Explicar',
+      createCardAction: 'Criar cartão',
+      clearSelectionLabel: 'Limpar seleção',
+      saveSuggestedCardAction: 'Salvar cartão sugerido',
+      cardSavedTag: 'Salvo na revisão',
+      cardPromptLabel: 'Pergunta do cartão',
+      cardAnswerLabel: 'Resposta curta',
+      saveManualCardAction: 'Salvar',
+      cancelAction: 'Cancelar',
+      explainByBlock: {
+        group: {
+          summary: 'O capítulo mostra que muitos erros de julgamento nascem quando deixamos o Sistema 1 (rápido e intuitivo) decidir sozinho algo que exigia o Sistema 2 (atenção e análise).',
+          analogyLabel: 'Analogia',
+          analogy: 'É como dirigir no piloto automático em uma rua conhecida e errar o caminho quando há um desvio novo.',
+          suggestedQuestion: 'Por que aceitamos respostas do Sistema 1 mesmo em decisões importantes?',
+          suggestedAnswer: 'Porque o Sistema 2 consome esforço mental e o cérebro tenta economizar energia.',
+        },
+        p1: {
+          summary: 'O Sistema 1 é o nosso "piloto automático": age em milissegundos para reconhecer padrões, emoções e hábitos sem exigir esforço consciente.',
+          analogyLabel: 'Analogia',
+          analogy: 'É como ver uma placa de "PARE" — você entende o significado antes mesmo de decidir ler.',
+          suggestedQuestion: 'Qual é a principal característica do Sistema 1?',
+          suggestedAnswer: 'Ele opera de forma rápida, automática e quase sem esforço mental.',
+        },
+        p2: {
+          summary: 'O Sistema 2 entra em cena quando precisamos de foco e cálculo. Por ser trabalhoso, ele costuma ser "preguiçoso" e valida a primeira impressão do Sistema 1.',
+          analogyLabel: 'Analogia',
+          analogy: 'É como um revisor cansado que assina um relatório sem conferir todos os números.',
+          suggestedQuestion: 'Quando o Sistema 2 precisa assumir o controle?',
+          suggestedAnswer: 'Em tarefas que exigem concentração, comparação ou raciocínio deliberado.',
+        },
+        code: {
+          summary: 'A comparação resume os dois modos: rapidez intuitiva contra análise deliberada — e mostra onde surgem erros de decisão.',
+          analogyLabel: 'Analogia',
+          analogy: 'Um atalho que funciona bem no dia a dia, mas falha em terreno desconhecido.',
+          suggestedQuestion: 'Qual é a armadilha entre o Sistema 1 e o Sistema 2?',
+          suggestedAnswer: 'Confiar no piloto automático ao lidar com decisões complexas.',
+        },
       },
+      sidebarLabel: 'Painel de estudo do capítulo',
+      summaryHeading: 'Resumo do capítulo',
+      summaryLead: 'O cérebro divide decisões entre o Sistema 1 (rápido e automático) e o Sistema 2 (lento e analítico).',
+      summaryTakeaway: 'Como pensar com calma gasta energia, muitas vezes aceitamos impressões rápidas sem checar.',
+      questionsHeading: 'Pergunta gerada',
+      cardsHeading: 'Seus cartões',
+      microCheckPrompt: 'Por que costumamos aceitar as respostas rápidas do Sistema 1 sem questionar?',
+      microCheckPlaceholder: 'Tente responder com suas palavras…',
+      revealAction: 'Ver resposta',
+      hideAction: 'Ocultar',
+      saveAction: 'Salvar cartão',
+      savedAction: 'Salvo',
+      groundedFeedbackTitle: 'Resposta do trecho',
+      groundedFeedbackBody: 'Porque ativar o Sistema 2 exige concentração e esforço mental, então o cérebro prefere economizar energia.',
+      cardFrontHint: 'Clique para virar',
+      cardBackLabel: 'Resposta',
+      cardBackHint: 'Ver pergunta',
+      initialSavedCard: {
+        id: 'initial-card',
+        question: 'Qual a diferença entre o Sistema 1 e o Sistema 2?',
+        answer: 'O Sistema 1 é rápido e automático; o Sistema 2 é lento, focado e analítico.',
+        citation: 'Cap. 1 · p. 29',
+      },
+      microCheckCardQuestion: 'Por que aceitamos o Sistema 1 sem questionar?',
+      defaultCardCitation: 'Cap. 1 · p. 29',
     },
-    practice: {
-      kicker: 'PRATICAR', title: 'Primeiro, um exercício concreto. Projeto, se você quiser.',
-      description: 'O exercício focado traz uma situação para aplicar o conceito e avalia sua resposta. A ideia de projeto opcional traz um objetivo, um resultado sugerido e um primeiro passo para você explorar fora do app.',
-      example: 'EXEMPLO ILUSTRATIVO', drill: 'Exercício focado', project: 'Projeto opcional', concept: 'Habilidade', conceptName: 'Índices compostos',
-      questionLabel: 'Situação', question: 'Uma consulta filtra apenas pela data do pedido. O índice atual começa por cliente. O que você mudaria e por quê?',
-      criterionLabel: 'Critério', criterion: 'Justifique a escolha usando a ordem das colunas e o padrão da consulta.', responseLabel: 'Sua resposta', responsePlaceholder: 'Explique sua decisão com suas palavras…',
-      evaluation: 'Sua tentativa recebe feedback separado da explicação de estudo.', projectTitle: 'Do exercício a uma construção',
-      projectDescription: 'Se quiser ampliar a prática, gere um projeto com foco escolhido por você ou sugerido a partir do que estudou.',
+    method: {
+      title: 'Como funciona',
+      steps: [
+        {
+          icon: 'book',
+          title: 'Leia limpo',
+          description: 'Envie PDF, EPUB, Markdown ou TXT e leia em texto limpo, ligado à página original.',
+        },
+        {
+          icon: 'idea',
+          title: 'Entenda sem spoilers',
+          description: 'Clique em qualquer trecho para receber uma explicação usando só o que você já leu.',
+        },
+        {
+          icon: 'sparkles',
+          title: 'Gere perguntas do texto',
+          description: 'A IA gera perguntas de fixação e cartões prontos a partir do capítulo e dos trechos escolhidos.',
+        },
+        {
+          icon: 'brain',
+          title: 'Revise e lembre',
+          description: 'Vire os cartões em poucos minutos por dia e volte à página exata sempre que precisar.',
+        },
+      ],
     },
-    pricing: { kicker: 'ACESSO', title: 'Comece grátis. Amplie só se precisar.', description: 'Planos pagos são compras únicas. Sem assinatura e sem renovação automática.', freeDescription: 'Nesta fase, apenas o plano gratuito está disponível.', featuredBadge: 'MAIOR HORIZONTE', simultaneousLimits: 'Os limites diário e do período valem simultaneamente.', creditNote: 'No plano Livre, cada tentativa enviada ao Gemini consome 1 crédito. O saldo renova diariamente; tentativas de fallback também contam. A capacidade do provedor é compartilhada.' },
+    retention: {
+      title: 'Revisão ancorada na página.',
+      description: 'Revise em poucos minutos por dia, sem pontuações nem culpa. Se esquecer algo, um clique reabre a página exata do livro.',
+      points: [
+        'Intervalos que crescem sozinhos (1, 3, 7, 14, 30+ dias)',
+        'Atalhos no teclado: Espaço para virar, 1–4 para avaliar',
+        'Cada cartão guarda o trecho e a página original do livro',
+      ],
+      figureLabel: 'Exemplo ilustrativo de cartão de revisão espaçada',
+      bookName: 'Rápido e Devagar',
+      citation: 'Cap. 1 · p. 29',
+      question: 'Em que situações o Sistema 2 precisa assumir o controle no lugar do Sistema 1?',
+      revealAction: 'Revelar resposta',
+      hideAction: 'Ver pergunta',
+      answerLabel: 'Resposta',
+      answer: 'Em tarefas que exigem atenção ativa, como comparar contratos, revisar uma decisão importante ou fazer um cálculo difícil.',
+      sourceLabel: 'Trecho original',
+      sourceExcerpt: '“Como ele consome energia, tendemos a aceitar as respostas rápidas do Sistema 1 sem questionar.”',
+      ratings: [
+        { key: '1', label: 'Esqueci', hint: '1d' },
+        { key: '2', label: 'Difícil', hint: 'curto' },
+        { key: '3', label: 'Lembrei', hint: 'expande' },
+        { key: '4', label: 'Fácil', hint: 'salta' },
+      ],
+    },
+    pricing: {
+      title: 'Compras únicas, sem assinatura.',
+      description: 'Sem renovação automática.',
+      featuredBadge: 'MAIOR HORIZONTE',
+      simultaneousLimits: 'Limites diário e do período valem juntos.',
+      creditNote: 'Leitura e revisão espaçada não consomem créditos.',
+    },
     plans: [
-      { id: 'FREE', name: 'Livre', price: 'R$ 0', duration: 'sem prazo', dailyLimit: '100 créditos por dia', periodLimit: '', description: 'Para conhecer o método com seu próprio material.', action: 'Começar gratuitamente', footnote: 'Não exige pagamento.' },
-      { id: 'ESSENTIAL', name: 'Essencial', price: 'R$ 29,90', duration: 'por 30 dias', dailyLimit: '120 créditos por dia', periodLimit: '1.500 créditos por vigência', description: 'Para uma fase intensa de estudo e prática.', action: 'Escolher Essencial', footnote: 'Pagamento único · sem renovação automática.' },
-      { id: 'PRO', name: 'Pro', price: 'R$ 249', duration: 'por 365 dias', dailyLimit: '180 créditos por dia', periodLimit: '15.000 créditos por vigência', description: 'Para manter uma biblioteca ativa ao longo do ano.', action: 'Escolher Pro', footnote: 'Pagamento único · sem renovação automática.', featured: true },
+      {
+        id: 'FREE',
+        name: 'Livre',
+        price: 'R$ 0',
+        duration: 'sem prazo',
+        dailyLimit: '100 créditos/dia',
+        periodLimit: '',
+        description: 'Para ler seus livros e testar o método.',
+        action: 'Criar conta gratuita',
+        footnote: 'Sem cartão.',
+      },
+      {
+        id: 'ESSENTIAL',
+        name: 'Essencial',
+        price: 'R$ 29,90',
+        duration: '30 dias',
+        dailyLimit: '120 créditos/dia',
+        periodLimit: '1.500 créditos/período',
+        description: 'Para leitura técnica intensa.',
+        action: 'Escolher Essencial',
+        footnote: 'Pagamento único.',
+      },
+      {
+        id: 'PRO',
+        name: 'Pro',
+        price: 'R$ 249',
+        duration: '365 dias',
+        dailyLimit: '180 créditos/dia',
+        periodLimit: '15.000 créditos/período',
+        description: 'Para biblioteca privada ativa o ano todo.',
+        action: 'Escolher Pro',
+        footnote: 'Pagamento único.',
+        featured: true,
+      },
     ],
-    faq: { kicker: 'PERGUNTAS FREQUENTES', title: 'Antes de começar', items: [
-      { question: 'A IA responde às perguntas por mim?', answer: 'Não. Você escreve a resposta. A IA ajuda a organizar o material e avalia sua explicação com apoio nos trechos da fonte.' },
-      { question: 'Onde vejo meu histórico e minhas lacunas?', answer: 'Na área Estudar, abra Histórico e lacunas. Você encontra as tentativas por capítulo, o feedback e as revisões disponíveis.' },
-      { question: 'O projeto é avaliado pelo aplicativo?', answer: 'Não. O MasterMe sugere uma atividade com objetivo e resultado possível. Você a realiza por conta própria.' },
-      { question: 'Quais arquivos posso enviar?', answer: 'Texto colado, PDF com texto selecionável, Markdown e TXT. PDFs digitalizados sem texto não são aceitos.' },
-      { question: 'Quem acessa o meu material?', answer: 'Só você. Cada conta lê apenas os próprios materiais, tarefas e histórico.' },
-      { question: 'Os planos pagos são assinaturas?', answer: 'Não. Essencial e Pro são pagamentos únicos para o período informado e não renovam automaticamente.', paid: true },
-    ] },
-    finalCta: { kicker: 'COMECE COM O QUE VOCÊ JÁ ESTUDA', title: 'Traga uma fonte. Faça a primeira pergunta.', description: 'Seu material, suas respostas e o próximo passo em um só lugar.', action: 'Começar a estudar' },
-    footer: { navigationLabel: 'Navegação do rodapé', description: 'Um lugar para estudar matérias técnicas com o próprio material.', principles: 'Materiais privados · Feedback ligado à fonte' },
+    faq: {
+      title: 'Dúvidas',
+      items: [
+        {
+          question: 'Quais formatos de livro posso enviar?',
+          answer: 'PDF com texto selecionável (sincronizado 1 para 1 entre Texto e PDF), EPUB sem DRM, Markdown (.md), TXT ou texto colado. PDFs apenas digitalizados sem camada de texto não são suportados.',
+        },
+        {
+          question: 'A IA lê ou pensa por mim?',
+          answer: 'Não. A IA gera guias 3-pass sob demanda e explicações sem spoilers ancoradas no que você já leu; a recuperação nas micro-checagens e em /review é sempre sua.',
+        },
+        {
+          question: 'Quem tem acesso aos meus livros e cartões?',
+          answer: 'Apenas você. Cada conta mantém biblioteca privada e isolada para arquivos, posições de leitura, guias e banco de memória.',
+        },
+        {
+          question: 'Os planos pagos são assinaturas recorrentes?',
+          answer: 'Não. Essencial e Pro são pagamentos únicos para o período informado e nunca renovam automaticamente.',
+          paid: true,
+        },
+      ],
+    },
+    finalCta: {
+      title: 'Pronto para o próximo livro?',
+      description: 'Envie seu primeiro PDF ou e-book gratuitamente.',
+      action: 'Começar',
+    },
+    footer: {
+      navigationLabel: 'Navegação do rodapé',
+    },
   },
   'en-US': {
-    skipContent: 'Skip to main content', brandLabel: 'MasterMe, home page', navigationLabel: 'Page sections', mobileNavigationLabel: 'Section menu', menuLabel: 'Menu', languageLabel: 'Language', lightTheme: 'Use light theme', darkTheme: 'Use dark theme', signIn: 'Sign in', startFree: 'Start',
-    nav: { study: 'Study', tasks: 'Tasks', practice: 'Practice', plans: 'Plans' },
+    skipContent: 'Skip to main content',
+    brandLabel: 'MasterMe, home page',
+    navigationLabel: 'Page sections',
+    mobileNavigationLabel: 'Section menu',
+    menuLabel: 'Menu',
+    languageLabel: 'Language',
+    lightTheme: 'Use light theme',
+    darkTheme: 'Use dark theme',
+    signIn: 'Sign in',
+    startFree: 'Start',
+    nav: { reader: 'Reader', method: 'Method', retention: 'Review', faq: 'FAQ', plans: 'Plans' },
     hero: {
-      eyebrow: 'Your material. Your reasoning.', title: 'Study from what you read.', emphasis: 'See what your answer supports.',
-      description: 'Bring a book, article, or text. MasterMe organizes passages, asks questions tied to the source, and shows what is clear and what deserves another attempt.',
-      action: 'Start for free', secondary: 'See how it works', sample: 'ILLUSTRATIVE EXAMPLE', source: 'From source to question', chapter: 'Chapter 3 · Indexes',
-      excerpt: 'An index created first by customer and then by date organizes records in that order.', highlight: 'first by customer and then by date',
-      note: 'The original passage remains available while you study.',
-    },
-    cycle: {
-      kicker: 'HOW IT WORKS', title: 'One source, three ways forward.',
-      description: 'Study, Tasks, and Practice use the same material. You decide when to answer, plan, or apply an idea.',
-      steps: [
-        { title: 'Study a passage', description: 'Upload a PDF, Markdown, or TXT file, or paste text. In books, move through chapters and choose the concept you want to understand.' },
-        { title: 'Make an intention concrete', description: 'Create a task with a date, time, and duration. Attach it to a material or accept a review suggestion when it helps.' },
-        { title: 'Apply the idea', description: 'Try a focused exercise with feedback. If you prefer, generate a short project and build the solution in your editor.' },
+      title: 'Stop forgetting the dense books you read.',
+      description: 'Upload your PDFs and e-books for clean reading, automatic questions from what you read, and spaced review.',
+      tags: [
+        { icon: 'document', label: 'PDF & e-books' },
+        { icon: 'sparkles', label: 'Question generation' },
+        { icon: 'eyeOff', label: 'No spoilers' },
+        { icon: 'brain', label: 'Spaced review' },
       ],
     },
-    study: {
-      kicker: 'STUDY', title: 'The question starts in the passage. The assessment returns to it.',
-      description: 'Choose a concept, explain it in your own words, and consult the source when you need it. Feedback separates what your answer supports from what is still missing.',
-      example: 'ILLUSTRATIVE EXAMPLE', figureLabel: 'Study question and feedback example', questions: 'Questions', history: 'History and gaps', material: 'Material', concept: 'Concept', materialName: 'Database guide', conceptName: 'Composite indexes',
-      questionLabel: 'Study question', question: 'Why does an index on (customer, date) help less when a query filters only by date?',
-      answerLabel: 'Your answer', answer: 'The index groups records by customer first. When searching only by date, that first part does not help locate the range.',
-      outcomeLabel: 'Assessment outcome', outcome: 'Explanation passed', diagnosis: 'The answer identifies the column order and explains why a search using only the second column loses the index advantage.',
-      nextLabel: 'Next step', next: 'Try a case where the query uses customer and date together.', help: 'Need an explanation?', sourceAction: 'Read in the material',
-      caption: 'The passage, answer, and assessment are examples. In the product, feedback is grounded in the material you provide.',
+    demoSection: {
+      title: 'Try it live',
+      description: 'Click any paragraph for an explanation, check the chapter summary, try the generated question, or flip your cards.',
     },
-    history: {
-      kicker: 'INSIDE STUDY', title: 'Find the earlier answer and the gap that remained.',
-      description: 'History keeps the question, answer, feedback, and source. Recurring difficulties show the attempts behind them; you can return to a concept or create a review task.',
-      example: 'ILLUSTRATIVE EXAMPLE', chapter: 'Chapter 3 · Indexes', recordOne: 'Composite indexes', recordTwo: 'Search by second column', passed: 'PASSED', incomplete: 'INCOMPLETE',
-      gap: 'The answer still needs to explain why the first column defines the entry point into the index.', action: 'In the product, you can create a review task.',
-    },
-    tasks: {
-      kicker: 'TASKS', title: 'Give your intention a place in the week.',
-      description: 'Choose the date and time, preview the card before saving, and move the task on the board when plans change. Try this preview without an account.',
-      preview: {
-        example: 'INTERACTIVE EXAMPLE', title: 'Review composite indexes', tabs: { date: 'Date', details: 'Time', board: 'Board' }, headings: { date: 'Choose a day', details: 'Set the time and duration', board: 'Move the card' },
-        month: 'OCTOBER 2026', shortMonth: 'Oct', weekdays: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], dateLabel: 'Date', timeLabel: 'Time', durationLabel: 'Duration', minutes: 'min', viewBoard: 'See the board', stageLabel: 'Task stage',
-        stages: ['To do', 'Doing', 'Done'], otherCards: ['Explain isolation', 'Review notes'], caption: 'This is an example. Nothing is saved.',
+    specimen: {
+      figureLabel: 'Interactive MasterMe reflowable book reader and marginalia example',
+      bookTitle: 'Thinking, Fast and Slow',
+      interactiveHint: 'Click a paragraph to explain it or create a card',
+      clickToSelectHint: 'Select',
+      selectedBadge: '✓ Selected',
+      selectedCountLabel: 'block(s) selected',
+      viewText: 'Text',
+      viewPdf: 'PDF',
+      focusLabel: 'Focus',
+      fontSmaller: 'Smaller font',
+      fontDefault: 'Default font size',
+      fontLarger: 'Larger font',
+      chapterTitle: 'Chapter 1: The Two Systems',
+      sectionTitle: 'System 1 and System 2',
+      paragraphs: [
+        'Our mind operates in two modes. System 1 runs automatically and quickly, with little or no effort — it is what lets you spot anger in someone’s face or finish the phrase "bread and..." without trying.',
+        'System 2 takes over tasks that demand focus and mental effort, such as comparing two contracts, parking in a tight spot, or multiplying 17 × 24. Because it uses energy, we often accept System 1’s quick impressions without questioning them.',
+      ],
+      codeHeader: 'QUICK COMPARISON',
+      codeLines: [
+        'System 1 -> fast, automatic, intuitive (autopilot)',
+        'System 2 -> slow, deliberate, analytical (active focus)',
+        'Trap     -> trusting autopilot on complex decisions',
+      ],
+      pdfCaption: 'In the product, "PDF" renders the actual book page synced 1-to-1 with Clean Text.',
+      pdfNote: 'Illustrative synced page view · Page 29',
+      explainAction: 'Explain',
+      createCardAction: 'Create card',
+      clearSelectionLabel: 'Clear selection',
+      saveSuggestedCardAction: 'Save suggested card',
+      cardSavedTag: 'Saved to review',
+      cardPromptLabel: 'Card question',
+      cardAnswerLabel: 'Short answer',
+      saveManualCardAction: 'Save',
+      cancelAction: 'Cancel',
+      explainByBlock: {
+        group: {
+          summary: 'This chapter shows that many judgment errors happen when we let System 1 (fast intuition) decide something that needed System 2 (careful analysis).',
+          analogyLabel: 'Analogy',
+          analogy: 'Like driving on autopilot down a familiar street and missing a new detour.',
+          suggestedQuestion: 'Why do we accept System 1 answers even on important decisions?',
+          suggestedAnswer: 'Because System 2 requires mental effort and the brain tries to save energy.',
+        },
+        p1: {
+          summary: 'System 1 is our mental autopilot: it works in milliseconds to recognize patterns, emotions, and habits without conscious effort.',
+          analogyLabel: 'Analogy',
+          analogy: 'Like seeing a STOP sign — you understand it before you even decide to read it.',
+          suggestedQuestion: 'What is the defining trait of System 1?',
+          suggestedAnswer: 'It operates quickly, automatically, and with almost no mental effort.',
+        },
+        p2: {
+          summary: 'System 2 steps in when we need focus and calculation. Because it takes work, it often acts lazily and rubber-stamps System 1’s first impression.',
+          analogyLabel: 'Analogy',
+          analogy: 'Like a tired reviewer signing off on a report without checking the numbers.',
+          suggestedQuestion: 'When does System 2 need to take over?',
+          suggestedAnswer: 'During tasks that require focus, comparison, or deliberate reasoning.',
+        },
+        code: {
+          summary: 'The side-by-side summary contrasts fast intuition against deliberate analysis — and highlights where decision mistakes happen.',
+          analogyLabel: 'Analogy',
+          analogy: 'A shortcut that works fine on daily routes but fails in unfamiliar territory.',
+          suggestedQuestion: 'What is the trap between System 1 and System 2?',
+          suggestedAnswer: 'Relying on autopilot when handling complex decisions.',
+        },
       },
+      sidebarLabel: 'Chapter study panel',
+      summaryHeading: 'Chapter summary',
+      summaryLead: 'The mind splits decisions between System 1 (fast and automatic) and System 2 (slow and analytical).',
+      summaryTakeaway: 'Because careful thinking takes energy, we often accept quick impressions without checking.',
+      questionsHeading: 'Generated question',
+      cardsHeading: 'Your cards',
+      microCheckPrompt: 'Why do we often accept System 1’s quick answers without questioning them?',
+      microCheckPlaceholder: 'Try answering in your own words…',
+      revealAction: 'Show answer',
+      hideAction: 'Hide',
+      saveAction: 'Save card',
+      savedAction: 'Saved',
+      groundedFeedbackTitle: 'Answer from passage',
+      groundedFeedbackBody: 'Because engaging System 2 requires focus and mental effort, so the brain prefers saving energy.',
+      cardFrontHint: 'Click to flip',
+      cardBackLabel: 'Answer',
+      cardBackHint: 'Show question',
+      initialSavedCard: {
+        id: 'initial-card',
+        question: 'What is the difference between System 1 and System 2?',
+        answer: 'System 1 is fast and automatic; System 2 is slow, focused, and analytical.',
+        citation: 'Ch. 1 · p. 29',
+      },
+      microCheckCardQuestion: 'Why do we accept System 1 without questioning it?',
+      defaultCardCitation: 'Ch. 1 · p. 29',
     },
-    practice: {
-      kicker: 'PRACTICE', title: 'Start with a concrete exercise. Choose a project if you want.',
-      description: 'A focused exercise gives you a situation in which to apply a concept and assesses your answer. An optional project idea gives you a goal, a suggested outcome, and a first step to explore outside the app.',
-      example: 'ILLUSTRATIVE EXAMPLE', drill: 'Focused exercise', project: 'Optional project', concept: 'Skill', conceptName: 'Composite indexes',
-      questionLabel: 'Situation', question: 'A query filters only by order date. The current index starts with customer. What would you change, and why?',
-      criterionLabel: 'Criterion', criterion: 'Justify your choice using column order and the query pattern.', responseLabel: 'Your answer', responsePlaceholder: 'Explain your decision in your own words…',
-      evaluation: 'Your attempt receives feedback separate from the Study explanation.', projectTitle: 'From exercise to a build',
-      projectDescription: 'If you want to go further, generate a project with a focus you choose or one suggested from your study.',
+    method: {
+      title: 'How it works',
+      steps: [
+        {
+          icon: 'book',
+          title: 'Read clean',
+          description: 'Upload PDF, EPUB, Markdown or TXT and read clean text linked to the original page.',
+        },
+        {
+          icon: 'idea',
+          title: 'Understand spoiler-free',
+          description: 'Click any passage for a clear explanation grounded only in what you have read.',
+        },
+        {
+          icon: 'sparkles',
+          title: 'Generate questions',
+          description: 'AI generates recall questions and ready-to-save flashcards from your chapters and passages.',
+        },
+        {
+          icon: 'brain',
+          title: 'Review and remember',
+          description: 'Flip cards in minutes a day and jump back to the exact page whenever you need.',
+        },
+      ],
     },
-    pricing: { kicker: 'ACCESS', title: 'Start free. Expand only if you need to.', description: 'Paid plans are one-time purchases. No subscription or automatic renewal.', freeDescription: 'At this stage, only the free plan is available.', featuredBadge: 'LONGEST HORIZON', simultaneousLimits: 'Daily and period limits apply simultaneously.', creditNote: 'On the Free plan, each attempt sent to Gemini uses 1 credit. The balance resets daily; fallback attempts also count. Provider capacity is shared.' },
+    retention: {
+      title: 'Review anchored to the page.',
+      description: 'Review in a few minutes a day, with no scores or guilt. If you forget something, one click reopens the exact page.',
+      points: [
+        'Expanding intervals (1, 3, 7, 14, 30+ days)',
+        'Keyboard shortcuts: Space to flip, 1–4 to rate',
+        'Every card stays linked to its exact book passage and page',
+      ],
+      figureLabel: 'Illustrative spaced retention review card example',
+      bookName: 'Thinking, Fast and Slow',
+      citation: 'Ch. 1 · p. 29',
+      question: 'When does System 2 need to take over from System 1?',
+      revealAction: 'Reveal answer',
+      hideAction: 'Show question',
+      answerLabel: 'Answer',
+      answer: 'During tasks that demand active focus, such as comparing contracts, reviewing an important decision, or doing hard math.',
+      sourceLabel: 'Original passage',
+      sourceExcerpt: '“Because it uses energy, we often accept System 1’s quick impressions without questioning them.”',
+      ratings: [
+        { key: '1', label: 'Forgot', hint: '1d' },
+        { key: '2', label: 'Hard', hint: 'short' },
+        { key: '3', label: 'Good', hint: 'grow' },
+        { key: '4', label: 'Easy', hint: 'jump' },
+      ],
+    },
+    pricing: {
+      title: 'One-time passes, no subscription.',
+      description: 'No automatic renewal.',
+      featuredBadge: 'LONGEST HORIZON',
+      simultaneousLimits: 'Daily and period limits apply simultaneously.',
+      creditNote: 'Reading and spaced review never consume credits.',
+    },
     plans: [
-      { id: 'FREE', name: 'Free', price: 'R$ 0', duration: 'no expiration', dailyLimit: '100 credits per day', periodLimit: '', description: 'Explore the method with your own material.', action: 'Start for free', footnote: 'No payment required.' },
-      { id: 'ESSENTIAL', name: 'Essential', price: 'R$ 29.90', duration: 'for 30 days', dailyLimit: '120 credits per day', periodLimit: '1,500 credits per access period', description: 'For an intensive phase of study and practice.', action: 'Choose Essential', footnote: 'One-time payment · no automatic renewal.' },
-      { id: 'PRO', name: 'Pro', price: 'R$ 249', duration: 'for 365 days', dailyLimit: '180 credits per day', periodLimit: '15,000 credits per access period', description: 'Keep an active library throughout the year.', action: 'Choose Pro', footnote: 'One-time payment · no automatic renewal.', featured: true },
+      {
+        id: 'FREE',
+        name: 'Free',
+        price: 'R$ 0',
+        duration: 'no expiry',
+        dailyLimit: '100 credits/day',
+        periodLimit: '',
+        description: 'Read your books and test the full workflow.',
+        action: 'Create free account',
+        footnote: 'No card required.',
+      },
+      {
+        id: 'ESSENTIAL',
+        name: 'Essential',
+        price: 'R$ 29,90',
+        duration: '30 days',
+        dailyLimit: '120 credits/day',
+        periodLimit: '1,500 credits/period',
+        description: 'For intensive technical reading sprints.',
+        action: 'Choose Essential',
+        footnote: 'One-time payment.',
+      },
+      {
+        id: 'PRO',
+        name: 'Pro',
+        price: 'R$ 249',
+        duration: '365 days',
+        dailyLimit: '180 credits/day',
+        periodLimit: '15,000 credits/period',
+        description: 'For an active private library all year.',
+        action: 'Choose Pro',
+        footnote: 'One-time payment.',
+        featured: true,
+      },
     ],
-    faq: { kicker: 'FREQUENT QUESTIONS', title: 'Before you begin', items: [
-      { question: 'Does AI answer the questions for me?', answer: 'No. You write the answer. AI helps organize the material and assesses your explanation against passages from the source.' },
-      { question: 'Where do I find my history and gaps?', answer: 'In Study, open History and gaps. You can find attempts by chapter, their feedback, and available reviews.' },
-      { question: 'Does the app assess my project solution?', answer: 'No. MasterMe suggests an activity with a goal and possible outcome. You work on it independently.' },
-      { question: 'Which files can I upload?', answer: 'Pasted text, selectable-text PDFs, Markdown, and TXT. Scanned PDFs without selectable text are rejected.' },
-      { question: 'Who can access my material?', answer: 'Only you. Each account can read only its own materials, tasks, and history.' },
-      { question: 'Are paid plans subscriptions?', answer: 'No. Essential and Pro are one-time payments for the stated period and do not renew automatically.', paid: true },
-    ] },
-    finalCta: { kicker: 'START WITH WHAT YOU ALREADY STUDY', title: 'Bring a source. Ask the first question.', description: 'Your material, your answers, and your next step in one place.', action: 'Start studying' },
-    footer: { navigationLabel: 'Footer navigation', description: 'A place to study technical subjects with your own material.', principles: 'Private materials · Source-grounded feedback' },
+    faq: {
+      title: 'Questions',
+      items: [
+        {
+          question: 'Which book formats can I upload?',
+          answer: 'Selectable-text PDF (synced 1-to-1 between Text and PDF), DRM-free EPUB, Markdown (.md), TXT, or pasted text. Scanned image-only PDFs without a text layer are not supported.',
+        },
+        {
+          question: 'Does AI read or think for me?',
+          answer: 'No. AI generates on-demand 3-Pass blueprints and zero-spoiler explanations grounded in what you have read; recall in micro-checks and /review is always yours.',
+        },
+        {
+          question: 'Who can access my books and memory cards?',
+          answer: 'Only you. Every account keeps a private, isolated library for files, reading positions, blueprints, and memory cards.',
+        },
+        {
+          question: 'Are paid plans recurring subscriptions?',
+          answer: 'No. Essential and Pro are one-time payments for the stated period and never auto-renew.',
+          paid: true,
+        },
+      ],
+    },
+    finalCta: {
+      title: 'Ready for your next book?',
+      description: 'Upload your first PDF or e-book for free.',
+      action: 'Start',
+    },
+    footer: {
+      navigationLabel: 'Footer navigation',
+    },
   },
 } satisfies Record<Locale, LandingCopy>
 
 // Display copy only. The API remains authoritative for price, credits, and checkout.
 export const marketingPlans: readonly MarketingPlan[] = landingCopy['pt-BR'].plans
 
-const landingTabs = [
-  { key: 'study', href: '#study', icon: 'book' },
-  { key: 'tasks', href: '#tasks', icon: 'library' },
-  { key: 'practice', href: '#practice', icon: 'sparkles' },
+const baseTabs = [
+  { key: 'reader', href: '#reader', icon: 'book' },
+  { key: 'method', href: '#method', icon: 'sparkles' },
+  { key: 'retention', href: '#retention', icon: 'brain' },
+  { key: 'faq', href: '#faq', icon: 'idea' },
 ] as const
 
-function LandingNavigation({ copy, label }: { copy: LandingCopy; label: string }) {
-  return <nav className={styles.navigation} aria-label={label}>
-    {landingTabs.map((tab) => <a href={tab.href} key={tab.key}><span className={styles.navIcon}><Icon name={tab.icon} /></span><span className={styles.navLabel}>{copy.nav[tab.key]}</span></a>)}
-  </nav>
+const planTab = { key: 'plans', href: '#plans', icon: 'document' } as const
+
+function LandingNavigation({
+  copy,
+  label,
+  paymentsEnabled,
+}: {
+  copy: LandingCopy
+  label: string
+  paymentsEnabled: boolean
+}) {
+  const tabs = paymentsEnabled ? [...baseTabs, planTab] : baseTabs
+  return (
+    <nav className={styles.navigation} aria-label={label}>
+      {tabs.map((tab) => (
+        <a href={tab.href} key={tab.key}>
+          <span className={styles.navLabel}>{copy.nav[tab.key]}</span>
+        </a>
+      ))}
+    </nav>
+  )
 }
 
-export function LandingPage({ paymentsEnabled = process.env.NEXT_PUBLIC_PAYMENTS_ENABLED === 'true' }: { paymentsEnabled?: boolean } = {}) {
+export function LandingPage({
+  paymentsEnabled = process.env.NEXT_PUBLIC_PAYMENTS_ENABLED === 'true',
+}: { paymentsEnabled?: boolean } = {}) {
   const [locale, setLocaleState] = useState<Locale>('pt-BR')
+  const [retentionRevealed, setRetentionRevealed] = useState(false)
   const mobileMenuRef = useRef<HTMLDetailsElement>(null)
+
   useEffect(() => {
     const stored = window.localStorage.getItem('masterme:locale')
     const selected: Locale = stored === 'en-US' ? 'en-US' : 'pt-BR'
     setLocaleState(selected)
     document.documentElement.lang = selected
   }, [])
+
   const setLocale = (next: Locale) => {
     setLocaleState(next)
     window.localStorage.setItem('masterme:locale', next)
     document.documentElement.lang = next
   }
+
   const copy = landingCopy[locale]
-  const exampleSource = copy.hero.excerpt.split(copy.hero.highlight)
+  const tabs = paymentsEnabled ? [...baseTabs, planTab] : baseTabs
 
-  return <div className={styles.landing}>
-    <a className={styles.skipLink} href="#main-content">{copy.skipContent}</a>
-    <header className={styles.header}><div className={styles.headerInner}>
-      <BrandLink href="/" label={copy.brandLabel} className={styles.brand} />
-      <LandingNavigation copy={copy} label={copy.navigationLabel} />
-      <div className={styles.headerActions}><Link className={styles.headerSignIn} href={loginHrefFor('/study')}>{copy.signIn}</Link><Link className={`${styles.primaryAction} ${styles.headerAction}`} href={planLoginHref('FREE')} data-plan-id="FREE">{copy.startFree}</Link></div>
-      <details className={styles.mobileMenu} ref={mobileMenuRef}><summary><svg className={styles.menuIcon} aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" /></svg>{copy.menuLabel}</summary><div className={styles.menuPanel}>
-        <nav className={styles.mobileNavigation} aria-label={copy.mobileNavigationLabel}>{landingTabs.map((tab) => <a href={tab.href} key={tab.key} onClick={() => mobileMenuRef.current?.removeAttribute('open')}><Icon name={tab.icon} />{copy.nav[tab.key]}</a>)}</nav>
-        <div className={styles.menuUtilities}><SelectField compact icon={null} label={copy.languageLabel} value={locale} options={[{ value: 'pt-BR', label: 'PT' }, { value: 'en-US', label: 'EN' }]} onValueChange={(value) => setLocale(value === 'en-US' ? 'en-US' : 'pt-BR')} /><ThemeToggle lightLabel={copy.lightTheme} darkLabel={copy.darkTheme} /></div>
-        <Link className={styles.menuSignIn} href={loginHrefFor('/study')}>{copy.signIn}</Link><Link className={`${styles.primaryAction} ${styles.menuStart}`} href={planLoginHref('FREE')} data-plan-id="FREE">{copy.startFree}</Link>
-      </div></details>
-    </div></header>
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className={styles.landing}>
+        <a className={styles.skipLink} href="#main-content">{copy.skipContent}</a>
 
-    <main id="main-content" className={styles.main}>
-      <section className={styles.hero} aria-labelledby="landing-title">
-        <div className={styles.heroCopy}><p className={styles.kicker}>{copy.hero.eyebrow}</p><h1 id="landing-title">{copy.hero.title}<br /><em>{copy.hero.emphasis}</em></h1><p className={styles.heroDescription}>{copy.hero.description}</p>
-          <div className={styles.heroActions}><Link className={styles.primaryAction} href={planLoginHref('FREE')} data-plan-id="FREE">{copy.hero.action} <Icon name="chevron" /></Link><a className={styles.secondaryAction} href="#how-it-works">{copy.hero.secondary}</a></div>
-        </div>
-        <figure className={styles.sourceFigure} aria-label={copy.hero.source}><div className={styles.sourceTop}><span><Icon name="document" />{copy.hero.chapter}</span><b>{copy.hero.sample}</b></div><div className={styles.sourcePaper}><span className={styles.sourceRule} /><p>{exampleSource[0]}<mark>{copy.hero.highlight}</mark>{exampleSource[1]}</p><span className={styles.sourceRuleShort} /></div><figcaption>{copy.hero.note}</figcaption></figure>
-      </section>
+        <header className={styles.header}>
+          <div className={styles.headerInner}>
+            <BrandLink href="/" label={copy.brandLabel} className={styles.brand} />
 
-      <section className={styles.cycle} id="how-it-works" aria-labelledby="cycle-title"><header className={styles.sectionHeading}><p className={styles.kicker}>{copy.cycle.kicker}</p><h2 id="cycle-title">{copy.cycle.title}</h2><p>{copy.cycle.description}</p></header><ol className={styles.cycleList}>{copy.cycle.steps.map((step, index) => <li key={step.title}><span className={styles.cycleNumber}>0{index + 1}</span><h3>{step.title}</h3><p>{step.description}</p></li>)}</ol></section>
+            <div className={styles.headerActions}>
+              <div className={styles.headerUtilities}>
+                <SelectField
+                  compact
+                  icon={null}
+                  label={copy.languageLabel}
+                  value={locale}
+                  options={[{ value: 'pt-BR', label: 'PT' }, { value: 'en-US', label: 'EN' }]}
+                  onValueChange={(value) => setLocale(value === 'en-US' ? 'en-US' : 'pt-BR')}
+                />
+                <ThemeToggle lightLabel={copy.lightTheme} darkLabel={copy.darkTheme} />
+              </div>
+              <Link
+                className={styles.headerSignIn}
+                href={loginHrefFor('/study')}
+              >
+                <Icon name="login" />
+                <span>{copy.signIn}</span>
+              </Link>
+              <Link className={`${styles.primaryAction} ${styles.headerAction}`} href={planLoginHref('FREE')} data-plan-id="FREE">
+                <span>{copy.startFree}</span>
+                <Icon name="arrowRight" />
+              </Link>
+            </div>
 
-      <section className={styles.studySection} id="study" aria-labelledby="study-title"><header className={styles.sectionHeading}><p className={styles.kicker}>{copy.study.kicker}</p><h2 id="study-title">{copy.study.title}</h2><p>{copy.study.description}</p></header>
-        <figure className={styles.studyFigure} aria-label={copy.study.figureLabel}><div className={styles.demoHeading}><span><Icon name="book" />{copy.study.questions}</span><span>{copy.study.history}</span><b>{copy.study.example}</b></div>
-          <div className={styles.demoSelectors}><div><small>{copy.study.material}</small><strong>{copy.study.materialName}</strong></div><div><small>{copy.study.concept}</small><strong>{copy.study.conceptName}</strong></div></div>
-          <div className={styles.studyDemoBody}><div className={styles.demoQuestion}><span>{copy.study.questionLabel}</span><h3>{copy.study.question}</h3><div><span><Icon name="idea" />{copy.study.help}</span><span><Icon name="document" />{copy.study.sourceAction}</span></div></div><div className={styles.demoAnswer}><span>{copy.study.answerLabel}</span><p>{copy.study.answer}</p></div><div className={styles.demoOutcome}><span>{copy.study.outcomeLabel}</span><strong><Icon name="check" />{copy.study.outcome}</strong><p>{copy.study.diagnosis}</p><div><b>{copy.study.nextLabel}</b><p>{copy.study.next}</p></div></div></div>
-          <figcaption>{copy.study.caption}</figcaption></figure>
-      </section>
+            <details className={styles.mobileMenu} ref={mobileMenuRef}>
+              <summary aria-label={copy.menuLabel} title={copy.menuLabel}>
+                <Icon name="menu" className={styles.menuIcon} />
+              </summary>
+              <div className={styles.menuPanel}>
+                <nav className={styles.mobileNavigation} aria-label={copy.mobileNavigationLabel}>
+                  {tabs.map((tab) => (
+                    <a
+                      href={tab.href}
+                      key={tab.key}
+                      onClick={() => mobileMenuRef.current?.removeAttribute('open')}
+                    >
+                      <Icon name={tab.icon} />
+                      {copy.nav[tab.key]}
+                    </a>
+                  ))}
+                </nav>
+                <div className={styles.menuUtilities}>
+                  <SelectField
+                    compact
+                    icon={null}
+                    label={copy.languageLabel}
+                    value={locale}
+                    options={[{ value: 'pt-BR', label: 'PT' }, { value: 'en-US', label: 'EN' }]}
+                    onValueChange={(value) => setLocale(value === 'en-US' ? 'en-US' : 'pt-BR')}
+                  />
+                  <ThemeToggle lightLabel={copy.lightTheme} darkLabel={copy.darkTheme} />
+                </div>
+                <Link className={styles.menuSignIn} href={loginHrefFor('/study')}>{copy.signIn}</Link>
+                <Link className={`${styles.primaryAction} ${styles.menuStart}`} href={planLoginHref('FREE')} data-plan-id="FREE">
+                  {copy.startFree}
+                </Link>
+              </div>
+            </details>
+          </div>
+        </header>
 
-      <section className={styles.historySection} aria-labelledby="history-title"><div className={styles.historyCopy}><header className={styles.sectionHeading}><p className={styles.kicker}>{copy.history.kicker}</p><h2 id="history-title">{copy.history.title}</h2><p>{copy.history.description}</p></header></div><figure className={styles.historyFigure} aria-label={copy.history.title}><div className={styles.historyFigureHead}><span>{copy.history.chapter}</span><b>{copy.history.example}</b></div><div className={styles.historyRow}><span className={styles.historyPassed}>{copy.history.passed}</span><strong>{copy.history.recordOne}</strong></div><div className={styles.historyRow}><span className={styles.historyIncomplete}>{copy.history.incomplete}</span><strong>{copy.history.recordTwo}</strong><p>{copy.history.gap}</p></div><div className={styles.historyAction}><Icon name="clock" />{copy.history.action}</div></figure></section>
+        <main id="main-content" className={styles.main}>
+          {/* Hero: Calm Product Promise First */}
+          <section className={styles.hero} aria-labelledby="landing-title">
+            <div className={styles.heroCopy}>
+              <h1 id="landing-title">{copy.hero.title}</h1>
+              <p className={styles.heroDescription}>{copy.hero.description}</p>
+              <ul className={styles.heroTags}>
+                {copy.hero.tags.map((tag) => (
+                  <li key={tag.label}>
+                    <Icon name={tag.icon} />
+                    <span>{tag.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
 
-      <section className={styles.tasks} id="tasks" aria-labelledby="tasks-title"><div className={styles.tasksCopy}><header className={styles.sectionHeading}><p className={styles.kicker}>{copy.tasks.kicker}</p><h2 id="tasks-title">{copy.tasks.title}</h2><p>{copy.tasks.description}</p></header></div><LandingTaskPreview copy={copy.tasks.preview} locale={locale} /></section>
+          {/* 4-Step Overview Before the Interactive Demo */}
+          <section className={styles.method} id="method" aria-labelledby="method-title">
+            <header className={styles.sectionHeading}>
+              <h2 id="method-title">{copy.method.title}</h2>
+            </header>
+            <ol className={styles.methodList}>
+              {copy.method.steps.map((step) => (
+                <li key={step.title}>
+                  <span className={styles.methodNumber}><Icon name={step.icon} /></span>
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-      <section className={styles.practiceSection} id="practice" aria-labelledby="practice-title"><header className={styles.sectionHeading}><p className={styles.kicker}>{copy.practice.kicker}</p><h2 id="practice-title">{copy.practice.title}</h2><p>{copy.practice.description}</p></header><div className={styles.practiceShowcase}><figure className={styles.drillFigure} aria-label={copy.practice.drill}><div className={styles.drillTop}><span><Icon name="bolt" />{copy.practice.drill}</span><b>{copy.practice.example}</b></div><div className={styles.drillConcept}><small>{copy.practice.concept}</small><strong>{copy.practice.conceptName}</strong></div><div className={styles.drillPrompt}><span>{copy.practice.questionLabel}</span><h3>{copy.practice.question}</h3><p><b>{copy.practice.criterionLabel}</b> · {copy.practice.criterion}</p></div><div className={styles.drillResponse}><span>{copy.practice.responseLabel}</span><p>{copy.practice.responsePlaceholder}</p></div><figcaption>{copy.practice.evaluation}</figcaption></figure><aside className={styles.projectOption}><Icon name="sparkles" /><span>{copy.practice.project}</span><h3>{copy.practice.projectTitle}</h3><p>{copy.practice.projectDescription}</p><div><span>{locale === 'pt-BR' ? 'Objetivo' : 'Goal'}</span><span>{locale === 'pt-BR' ? 'Resultado' : 'Outcome'}</span><span>{locale === 'pt-BR' ? 'Primeiro passo' : 'First step'}</span></div></aside></div></section>
+          {/* Progressive Interactive Reader Demo */}
+          <section className={styles.demoSection} id="reader" aria-labelledby="demo-title">
+            <header className={styles.sectionHeading}>
+              <h2 id="demo-title">{copy.demoSection.title}</h2>
+              <p>{copy.demoSection.description}</p>
+            </header>
+            <LandingReaderPreview copy={copy.specimen} />
+          </section>
 
-      <section className={styles.pricing} id="plans" aria-labelledby="pricing-title"><header className={styles.sectionHeading}><p className={styles.kicker}>{copy.pricing.kicker}</p><h2 id="pricing-title">{copy.pricing.title}</h2><p>{paymentsEnabled ? copy.pricing.description : copy.pricing.freeDescription}</p></header><div className={`${styles.planGrid} ${paymentsEnabled ? '' : styles.planGridFree}`}>{copy.plans.filter((plan) => paymentsEnabled || plan.id === 'FREE').map((plan) => <article className={`${styles.planCard} ${plan.featured ? styles.featuredPlan : ''}`} key={plan.id}><header>{plan.featured && <span className={styles.planBadge}>{copy.pricing.featuredBadge}</span>}<h3>{plan.name}</h3><span>{plan.description}</span></header><div className={styles.price}><strong>{plan.price}</strong><span>{plan.duration}</span></div><div className={styles.credits}><b>{plan.dailyLimit}</b>{plan.periodLimit && <span>{plan.periodLimit}</span>}{plan.id !== 'FREE' && <small>{copy.pricing.simultaneousLimits}</small>}</div><Link className={plan.featured ? styles.primaryAction : styles.planAction} href={planLoginHref(plan.id)} data-plan-id={plan.id}>{plan.action} <Icon name="chevron" /></Link><small className={styles.planFootnote}>{plan.footnote}</small></article>)}</div><p className={styles.creditNote}>{copy.pricing.creditNote}</p></section>
+          {/* Interactive Retention (/review) Preview (62/38 Split) */}
+          <section className={styles.retention} id="retention" aria-labelledby="retention-title">
+            <div className={styles.retentionCopy}>
+              <header className={styles.sectionHeading}>
+                <h2 id="retention-title">{copy.retention.title}</h2>
+                <p>{copy.retention.description}</p>
+              </header>
+              <ul className={styles.retentionPoints}>
+                {copy.retention.points.map((point) => (
+                  <li key={point}>
+                    <Icon name="check" />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
-      <section className={styles.faq} id="faq" aria-labelledby="faq-title"><header className={`${styles.sectionHeading} ${styles.centered}`}><p className={styles.kicker}>{copy.faq.kicker}</p><h2 id="faq-title">{copy.faq.title}</h2></header><div className={styles.faqList}>{copy.faq.items.filter((item) => paymentsEnabled || !item.paid).map((item) => <details key={item.question}><summary>{item.question}</summary><p>{item.answer}</p></details>)}</div></section>
+            <figure className={styles.retentionFlipScene} aria-label={copy.retention.figureLabel}>
+              <div className={`${styles.retentionFlipInner}${retentionRevealed ? ` ${styles.retentionFlipInnerFlipped}` : ''}`}>
+                {/* Front Face: Question */}
+                <div
+                  className={`${styles.retentionFigure} ${styles.retentionFlipFace} ${styles.retentionFlipFront}`}
+                  aria-hidden={retentionRevealed}
+                >
+                  <div className={styles.retentionFigureTop}>
+                    <span>
+                      <Icon name="book" />
+                      {copy.retention.bookName}
+                    </span>
+                    <span className={styles.retentionCitation}>{copy.retention.citation}</span>
+                  </div>
 
-      <section className={styles.finalCta} aria-labelledby="final-cta-title"><p className={styles.kicker}>{copy.finalCta.kicker}</p><h2 id="final-cta-title">{copy.finalCta.title}</h2><p className={styles.finalDescription}>{copy.finalCta.description}</p><Link className={styles.primaryAction} href={planLoginHref('FREE')} data-plan-id="FREE">{copy.finalCta.action} <Icon name="chevron" /></Link></section>
-    </main>
+                  <div className={styles.retentionCardBody}>
+                    <h3 className={styles.retentionQuestion}>{copy.retention.question}</h3>
 
-    <footer className={styles.footer}><div className={styles.footerInner}><div className={styles.footerTop}><BrandLink href="/" label={copy.brandLabel} className={styles.brand} /><LandingNavigation copy={copy} label={copy.footer.navigationLabel} /><div className={styles.footerActions}><a href="#plans">{copy.nav.plans}</a><Link href="/login">{copy.signIn}</Link></div></div><div className={styles.footerBottom}><div className={styles.footerPreferences}><SelectField compact icon={null} label={copy.languageLabel} value={locale} options={[{ value: 'pt-BR', label: 'PT' }, { value: 'en-US', label: 'EN' }]} onValueChange={(value) => setLocale(value === 'en-US' ? 'en-US' : 'pt-BR')} /><ThemeToggle lightLabel={copy.lightTheme} darkLabel={copy.darkTheme} /></div><p>{copy.footer.description}</p><span className={styles.footerMeta}>{copy.footer.principles}</span><small className={styles.copyright}>© {new Date().getFullYear()} MasterMe</small></div></div></footer>
-  </div>
+                    <div className={styles.retentionControls}>
+                      <button
+                        type="button"
+                        className={styles.specimenPrimaryBtn}
+                        tabIndex={retentionRevealed ? -1 : 0}
+                        aria-expanded={retentionRevealed}
+                        onClick={() => setRetentionRevealed(true)}
+                      >
+                        <Icon name="eye" />
+                        <span>{copy.retention.revealAction}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Back Face: Answer + Source Excerpt + Ratings */}
+                <div
+                  className={`${styles.retentionFigure} ${styles.retentionFlipFace} ${styles.retentionFlipBack}`}
+                  aria-hidden={!retentionRevealed}
+                >
+                  <div className={styles.retentionFigureTop}>
+                    <span>
+                      <Icon name="book" />
+                      {copy.retention.bookName}
+                    </span>
+                    <span className={styles.retentionCitation}>{copy.retention.citation}</span>
+                  </div>
+
+                  <div className={styles.retentionCardBody}>
+                    <div className={styles.retentionRevealStack}>
+                      <div className={styles.retentionAnswer}>
+                        <span>{copy.retention.answerLabel}</span>
+                        <p>{copy.retention.answer}</p>
+                      </div>
+                      <div className={styles.retentionSource}>
+                        <small>{copy.retention.sourceLabel} · {copy.retention.citation}</small>
+                        <p>{copy.retention.sourceExcerpt}</p>
+                      </div>
+                      <div className={styles.retentionRatings} aria-hidden="true">
+                        {copy.retention.ratings.map((rating) => (
+                          <div key={rating.key} className={styles.retentionRatingItem}>
+                            <strong>{rating.key} · {rating.label}</strong>
+                            <small>{rating.hint}</small>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className={styles.retentionControls}>
+                      <button
+                        type="button"
+                        className={styles.specimenSecondaryBtn}
+                        tabIndex={retentionRevealed ? 0 : -1}
+                        aria-expanded={retentionRevealed}
+                        onClick={() => setRetentionRevealed(false)}
+                      >
+                        <Icon name="eyeOff" />
+                        <span>{copy.retention.hideAction}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </figure>
+          </section>
+
+          {/* Plans rendered ONLY when paymentsEnabled is true */}
+          {paymentsEnabled && (
+            <section className={styles.pricing} id="plans" aria-labelledby="pricing-title">
+              <header className={styles.sectionHeading}>
+                <h2 id="pricing-title">{copy.pricing.title}</h2>
+                <p>{copy.pricing.description}</p>
+              </header>
+              <div className={styles.planGrid}>
+                {copy.plans.map((plan) => (
+                  <article
+                    className={`${styles.planCard} ${plan.featured ? styles.featuredPlan : ''}`}
+                    key={plan.id}
+                  >
+                    <header>
+                      {plan.featured && <span className={styles.planBadge}>{copy.pricing.featuredBadge}</span>}
+                      <h3>{plan.name}</h3>
+                      <span>{plan.description}</span>
+                    </header>
+                    <div className={styles.price}>
+                      <strong>{plan.price}</strong>
+                      <span>{plan.duration}</span>
+                    </div>
+                    <div className={styles.credits}>
+                      <b>{plan.dailyLimit}</b>
+                      {plan.periodLimit && <span>{plan.periodLimit}</span>}
+                      {plan.id !== 'FREE' && <small>{copy.pricing.simultaneousLimits}</small>}
+                    </div>
+                    <Link
+                      className={plan.featured ? styles.primaryAction : styles.planAction}
+                      href={planLoginHref(plan.id)}
+                      data-plan-id={plan.id}
+                    >
+                      {plan.action} <Icon name="chevron" />
+                    </Link>
+                    <small className={styles.planFootnote}>{plan.footnote}</small>
+                  </article>
+                ))}
+              </div>
+              <p className={styles.creditNote}>{copy.pricing.creditNote}</p>
+            </section>
+          )}
+
+          {/* Compact Hairline FAQ */}
+          <section className={styles.faq} id="faq" aria-labelledby="faq-title">
+            <header className={styles.sectionHeading}>
+              <h2 id="faq-title">{copy.faq.title}</h2>
+            </header>
+            <div className={styles.faqList}>
+              {copy.faq.items
+                .filter((item) => paymentsEnabled || !item.paid)
+                .map((item) => (
+                  <details key={item.question}>
+                    <summary>{item.question}</summary>
+                    <p>{item.answer}</p>
+                  </details>
+                ))}
+            </div>
+          </section>
+
+          {/* Quiet Architectural Closing Strip */}
+          <section className={styles.finalCtaWrap} aria-labelledby="final-cta-title">
+            <div className={styles.finalCtaRow}>
+              <div className={styles.finalCtaCopy}>
+                <h2 id="final-cta-title">{copy.finalCta.title}</h2>
+                <p>{copy.finalCta.description}</p>
+              </div>
+              <Link className={styles.primaryAction} href={planLoginHref('FREE')} data-plan-id="FREE">
+                <span>{copy.finalCta.action}</span>
+                <Icon name="arrowRight" />
+              </Link>
+            </div>
+          </section>
+        </main>
+
+        <footer className={styles.footer}>
+          <div className={styles.footerInner}>
+            <div className={styles.footerTop}>
+              <BrandLink href="/" label={copy.brandLabel} className={styles.brand} />
+              <LandingNavigation copy={copy} label={copy.footer.navigationLabel} paymentsEnabled={paymentsEnabled} />
+              <div className={styles.footerActions}>
+                <Link href="/login">
+                  <Icon name="login" />
+                  <span>{copy.signIn}</span>
+                </Link>
+              </div>
+            </div>
+            <div className={styles.footerBottom}>
+              <div className={styles.footerPreferences}>
+                <SelectField
+                  compact
+                  icon={null}
+                  label={copy.languageLabel}
+                  value={locale}
+                  options={[{ value: 'pt-BR', label: 'PT' }, { value: 'en-US', label: 'EN' }]}
+                  onValueChange={(value) => setLocale(value === 'en-US' ? 'en-US' : 'pt-BR')}
+                />
+                <ThemeToggle lightLabel={copy.lightTheme} darkLabel={copy.darkTheme} />
+              </div>
+              <small className={styles.copyright}>© {new Date().getFullYear()} MasterMe</small>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </MotionConfig>
+  )
 }
