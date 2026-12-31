@@ -8,7 +8,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   if (!accessToken) return Response.json({ code: 'UNAUTHENTICATED', message: 'Entre na sua conta para continuar.' }, { status: 401 })
   const { path } = await context.params
   const incoming = new URL(request.url)
-  const backendUrl = process.env.BACKEND_URL ?? 'http://localhost:3333'
+  const backendUrl = process.env.BACKEND_URL ?? 'http://localhost:3334'
   let headers: Headers
   try {
     headers = buildBackendHeaders(request, accessToken, path)
@@ -33,6 +33,12 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   }
   const retryAfter = upstream.headers.get('retry-after')
   if (retryAfter) responseHeaders.set('retry-after', retryAfter)
+  if (request.method === 'GET' && path[0] === 'materials' && path[2] === 'file') {
+    const length = upstream.headers.get('content-length')
+    if (length) responseHeaders.set('content-length', length)
+    const disposition = upstream.headers.get('content-disposition')
+    if (disposition) responseHeaders.set('content-disposition', disposition)
+  }
   return new Response(upstream.body, { status: upstream.status, headers: responseHeaders })
 }
 

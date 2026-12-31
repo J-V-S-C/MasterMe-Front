@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, type Concept, type DueReview, type MaterialSummary, type StudyPlan, type StudySuggestion, type StudyTask } from '../../lib/api';
 import { useI18n } from '../../lib/localization/i18n';
-import { getHiddenConceptIds } from '../../lib/study/hidden-concepts';
+import { getHiddenConceptIds, loadConceptVisibility } from '../../lib/study/hidden-concepts';
 import { useRealtimeRefresh } from '../providers/realtime-provider';
 import { SelectField } from '../ui/select-field';
 import { ActionButton } from '../ui/action-button';
@@ -180,6 +180,9 @@ export function LibraryWorkspace() {
     const [materialRows, taskRows, suggestionRows, reviewRows] = await Promise.all([
       api.materials(), api.tasks(), api.suggestions(), api.dueReviews(),
     ]);
+    const linkedMaterials = [...new Set([...suggestionRows.map((row) => row.learning_evidence.material_id), ...reviewRows.map((row) => row.materialId)])];
+    const preferences = await Promise.allSettled(linkedMaterials.map((id) => loadConceptVisibility(id)));
+    if (preferences.some((result) => result.status === 'rejected')) setError(t.failed);
     setMaterials(materialRows); setTasks(taskRows);
     setSuggestions(suggestionRows.filter((suggestion) => !suggestion.learning_evidence.concept_id || !getHiddenConceptIds(suggestion.learning_evidence.material_id).includes(suggestion.learning_evidence.concept_id)));
     setReviews(reviewRows.filter((review) => !getHiddenConceptIds(review.materialId).includes(review.conceptId)));
@@ -187,7 +190,7 @@ export function LibraryWorkspace() {
       const suggested = nextTaskStart(taskRows, new Date());
       setSelectedDate(dayKey(suggested)); setTime(localClock(suggested));
     }
-  }, []);
+  }, [t.failed]);
   useEffect(() => { void refresh().catch(() => setError(t.failed)); }, [refresh, t.failed]);
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(timer); }, []);
   useRealtimeRefresh(() => { void refresh().catch(() => {}); });
@@ -395,6 +398,44 @@ export function LibraryWorkspace() {
   </div>;
 }
 
+const taskLinkMessages = {
+  'en-US': {
+    CURRENT: '', NO_REFERENCE: '',
+    SOURCE_REPLACED: 'The source was processed again. Your earlier work is still saved in the study record.',
+    MATERIAL_REMOVED: 'The linked material is unavailable. Choose another material in Edit.',
+    CONCEPT_REMOVED: 'The linked concept is unavailable. Your saved work remains in the study record.',
+    UNIT_REMOVED: 'The linked chapter changed or was removed. Open the source or choose another chapter.',
+    REVIEW_CANCELLED: 'This review was skipped. You can inspect the saved record or change the task.',
+    REVIEW_REMOVED: 'The linked review is unavailable. You can still inspect the saved record.',
+    PROJECT_REMOVED: 'The saved project is unavailable. Open the source or change the task.',
+    PROCESSING_INCOMPLETE: 'Processing did not finish. Open the source and retry processing before this activity.',
+    REFERENCE_MISMATCH: 'The saved link no longer matches this task. Choose a material or concept in Edit.',
+  },
+  'pt-BR': {
+    CURRENT: '', NO_REFERENCE: '',
+    SOURCE_REPLACED: 'O material foi processado novamente. Seu trabalho anterior continua salvo no histórico de estudo.',
+    MATERIAL_REMOVED: 'O material vinculado está indisponível. Escolha outro material em Editar.',
+    CONCEPT_REMOVED: 'O conceito vinculado está indisponível. Seu trabalho salvo continua no histórico de estudo.',
+    UNIT_REMOVED: 'O capítulo vinculado mudou ou foi removido. Abra a fonte ou escolha outro capítulo.',
+    REVIEW_CANCELLED: 'Esta revisão foi dispensada. Você pode consultar o histórico salvo ou alterar a tarefa.',
+    REVIEW_REMOVED: 'A revisão vinculada está indisponível. Você ainda pode consultar o histórico salvo.',
+    PROJECT_REMOVED: 'O projeto salvo está indisponível. Abra a fonte ou altere a tarefa.',
+    PROCESSING_INCOMPLETE: 'O processamento não terminou. Abra a fonte e tente processar novamente antes desta atividade.',
+    REFERENCE_MISMATCH: 'O vínculo salvo não corresponde mais à tarefa. Escolha um material ou conceito em Editar.',
+  },
+};
+
+function legacyTaskHref(task: StudyTask): string | null {
+  if (!task.material_id) return null;
+  const params = new URLSearchParams({ material: task.material_id });
+  if (task.project_id) params.set('project', task.project_id);
+  else if (task.concept_id) params.set('concept', task.concept_id);
+  if (task.unit_id) params.set('unit', task.unit_id);
+  if (task.review_id && task.activity_type !== 'PRACTICE') params.set('review', task.review_id);
+  if (task.activity_type === 'READ') params.set('source', '1');
+  return `${task.activity_type === 'PRACTICE' ? '/practice' : '/study'}?${params}`;
+}
+
 function TaskCard({ task, materials, locale, busy, operate, onSave, suggestedStart, now }: { task: StudyTask; materials: MaterialSummary[]; locale: 'pt-BR' | 'en-US'; busy: boolean; operate: (action: () => Promise<unknown>) => Promise<boolean>; onSave: (id: string, input: Parameters<typeof api.updateTask>[1]) => Promise<boolean>; suggestedStart: Date; now: Date }) {
   const t = copy[locale];
   const [editing, setEditing] = useState(false);
@@ -428,6 +469,7 @@ function TaskCard({ task, materials, locale, busy, operate, onSave, suggestedSta
   }, [editing, dialogMode]);
   useEffect(() => { if (editing && !dialogMode) closeButtonRef.current?.focus(); }, [editing, dialogMode]);
   const reset = () => {
+    editRevision.current = task.revision;
     setEditError('');
     setTitle(task.title);
     setDescription(task.description ?? '');
@@ -437,6 +479,16 @@ function TaskCard({ task, materials, locale, busy, operate, onSave, suggestedSta
     setConceptId(task.concept_id ?? '');
   };
   const material = materials.find((item) => item.id === task.material_id);
+  const editRevision = useRef(task.revision);
+  const destination = task.link === undefined ? legacyTaskHref(task) : task.link.href;
+  const linkMessage = task.link ? taskLinkMessages[locale][task.link.reason] : '';
+  const historyLink = task.link?.status === 'HISTORICAL' || task.link?.reason === 'REVIEW_CANCELLED' || task.link?.reason === 'REVIEW_REMOVED' || task.link?.reason === 'CONCEPT_REMOVED';
+  const openLabel = historyLink ? locale === 'pt-BR' ? 'Ver trabalho salvo' : 'View saved work'
+    : task.link?.status === 'UNAVAILABLE' ? locale === 'pt-BR' ? 'Abrir fonte' : 'Open source'
+    : task.project_id ? locale === 'pt-BR' ? 'Abrir projeto' : 'Open project'
+    : task.activity_type === 'PRACTICE' ? locale === 'pt-BR' ? 'Praticar' : 'Practice'
+    : task.unit_id ? locale === 'pt-BR' ? 'Ler capítulo' : 'Read chapter'
+    : task.concept_id ? t.study : locale === 'pt-BR' ? 'Abrir material' : 'Open material';
   const originalSchedule = task.scheduled_at ? localSchedule(new Date(task.scheduled_at)) : '';
   const datePart = scheduledAt.slice(0, 10);
   const timePart = scheduledAt.slice(11, 16) || localClock(suggestedStart);
@@ -446,7 +498,7 @@ function TaskCard({ task, materials, locale, busy, operate, onSave, suggestedSta
     setEditing(false);
     requestAnimationFrame(() => editButtonRef.current?.focus());
   };
-  const editor = <form className={styles.cardEdit} onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (editSchedulePast) { setEditError(t.pastSchedule); return; } void onSave(task.id, { title: title.trim(), description: description.trim(), materialId: materialId || null, conceptId: conceptId || null, durationMinutes: duration, scheduledAt: startIso(scheduledAt) }).then((saved) => { if (saved) { setEditing(false); requestAnimationFrame(() => editButtonRef.current?.focus()); } }); }}>
+  const editor = <form className={styles.cardEdit} onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (editSchedulePast) { setEditError(t.pastSchedule); return; } const changedMaterial = materialId !== (task.material_id ?? ''); const changedConcept = conceptId !== (task.concept_id ?? ''); void onSave(task.id, { title: title.trim(), description: description.trim(), materialId: materialId || null, conceptId: conceptId || null, ...(changedMaterial ? { unitId: null, projectId: null } : {}), ...(changedMaterial || changedConcept ? { reviewId: null } : {}), ...(editRevision.current === undefined ? {} : { expectedRevision: editRevision.current }), durationMinutes: duration, scheduledAt: startIso(scheduledAt) }).then((saved) => { if (saved) { setEditing(false); requestAnimationFrame(() => editButtonRef.current?.focus()); } }); }}>
     <header className={styles.editHeader}><h2>{t.editTitle}</h2><button ref={closeButtonRef} type="button" className={styles.editClose} aria-label={t.closeEdit} onClick={closeEditor}>×</button></header>
     <div className={styles.cardEditFields}>
       <label className={styles.editFull}>{t.task}<input required maxLength={160} value={title} onInput={(event) => setTitle(event.currentTarget.value)} /></label>
@@ -468,9 +520,10 @@ function TaskCard({ task, materials, locale, busy, operate, onSave, suggestedSta
     <strong>{task.title}</strong>
     {task.description && <p className={styles.cardDescription}>{task.description}</p>}
     <div className={styles.cardMeta}>{material && <span>{material.title}</span>}{task.concepts && <span>{task.concepts.name}</span>}</div>
+    {linkMessage && <p className={styles.cardDescription} role={task.link?.status === 'UNAVAILABLE' ? 'status' : undefined}>{linkMessage}</p>}
     <div className={styles.cardActions}>
-      {task.project_id && task.material_id ? <Link className={styles.cardAction} href={`/practice?material=${task.material_id}&project=${task.project_id}`}>{locale === 'pt-BR' ? 'Abrir projeto' : 'Open project'}</Link> : task.concept_id && task.material_id ? <Link className={styles.cardAction} href={`${task.activity_type === 'PRACTICE' ? '/practice' : '/study'}?material=${task.material_id}&concept=${task.concept_id}${task.review_id && task.activity_type !== 'PRACTICE' ? `&review=${task.review_id}` : ''}`}>{task.activity_type === 'PRACTICE' ? locale === 'pt-BR' ? 'Praticar' : 'Practice' : t.study}</Link> : task.material_id && <Link className={styles.cardAction} href={`/study?material=${task.material_id}`}>{locale === 'pt-BR' ? 'Abrir material' : 'Open material'}</Link>}
-      <details className={styles.cardMenu}><summary aria-label={locale === 'pt-BR' ? 'Mais opções da tarefa' : 'More task options'}><span aria-hidden="true">⋯</span></summary><div><button ref={editButtonRef} type="button" onClick={() => { reset(); setDialogMode(window.matchMedia?.('(min-width: 768px)').matches ?? false); setEditing(true); }}>{t.edit}</button><button type="button" disabled={busy} onClick={() => void operate(() => api.updateTask(task.id, { status: 'REMOVED' }))}>{t.remove}</button></div></details>
+      {destination && <Link className={styles.cardAction} href={destination}>{openLabel}</Link>}
+      <details className={styles.cardMenu}><summary aria-label={locale === 'pt-BR' ? 'Mais opções da tarefa' : 'More task options'}><span aria-hidden="true">⋯</span></summary><div><button ref={editButtonRef} type="button" onClick={() => { reset(); setDialogMode(window.matchMedia?.('(min-width: 768px)').matches ?? false); setEditing(true); }}>{t.edit}</button><button type="button" disabled={busy} onClick={() => void operate(() => api.updateTask(task.id, { status: 'REMOVED', ...(task.revision === undefined ? {} : { expectedRevision: task.revision }) }))}>{t.remove}</button></div></details>
     </div>
   </div>;
   return <>

@@ -1,0 +1,136 @@
+.wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.voteBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  transition: border-color var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+}
+
+.voteBtn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.voteBtn:hover {
+  border-color: var(--blue);
+  background: var(--accent-soft);
+  color: var(--blue-text);
+}
+
+.voteActive {
+  border-color: var(--green);
+  background: var(--success-soft);
+  color: var(--green);
+}
+
+.voteDownActive {
+  border-color: var(--amber);
+  background: var(--warning-soft);
+  color: var(--amber);
+}
+
+.thanks {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font: 600 14px/1.2 var(--font-ui);
+}
+
+.thanks svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.reasonBox {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--low);
+  display: grid;
+  gap: 8px;
+}
+
+.reasonLabel {
+  color: var(--text);
+  font: 600 14px/1.2 var(--font-ui);
+}
+
+.reasonChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reasonChip {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+  font: 600 14px/1.2 var(--font-ui);
+  cursor: pointer;
+}
+
+.reasonChipActive {
+  border-color: var(--amber);
+  background: var(--warning-soft);
+  color: var(--amber);
+}
+
+.noteInput {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.reasonActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sendBtn,
+.cancelBtn {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font: 600 14px/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.sendBtn {
+  border: 1px solid var(--blue);
+  background: var(--blue);
+  color: var(--blue-ink);
+}
+
+.cancelBtn {
+  border: 1px solid var(--line-soft);
+  background: transparent;
+  color: var(--muted);
+}
