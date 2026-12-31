@@ -87,7 +87,6 @@ export function BookReaderWorkspace() {
 
   // Reader ergonomics preferences: TOC drawer & floating Options popover closed by default
   const [showChapters, setShowChapters] = useState(false)
-  const [showSettings, setShowSettings] = useState(false)
   const [viewMode, setViewMode] = useState<'reflow' | 'pdf'>('reflow')
   const [textTurnSide, setTextTurnSide] = useState<'left' | 'right' | null>(null)
   const [activeMode, setActiveMode] = useState(true)
@@ -95,8 +94,10 @@ export function BookReaderWorkspace() {
   const [pdfPageCount, setPdfPageCount] = useState(0)
   const [pdfCurrentPage, setPdfCurrentPage] = useState(1)
   const [fontSize, setFontSize] = useState<FontSize>('md')
+  const [pdfZoom, setPdfZoom] = useState<number>(1)
   const [columnWidth, setColumnWidth] = useState<ColumnWidth>('standard')
   const [fullscreenWidth, setFullscreenWidth] = useState<number>(920)
+  const [marginaliaWidth, setMarginaliaWidth] = useState<number>(380)
   const [showFullscreenChat, setShowFullscreenChat] = useState(false)
   const [chatInput, setChatInput] = useState('')
   const [chatBusy, setChatBusy] = useState(false)
@@ -110,6 +111,20 @@ export function BookReaderWorkspace() {
       if (Number.isFinite(savedWidth) && savedWidth >= 560 && savedWidth <= 1440) {
         setFullscreenWidth(savedWidth)
       }
+      const savedMarginalia = Number(localStorage.getItem('masterme:reader:marginalia-width'))
+      if (Number.isFinite(savedMarginalia) && savedMarginalia >= 260 && savedMarginalia <= 480) {
+        setMarginaliaWidth(savedMarginalia)
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const updateMarginaliaWidth = useCallback((nextWidth: number) => {
+    const clamped = Math.round(Math.max(260, Math.min(480, nextWidth)))
+    setMarginaliaWidth(clamped)
+    try {
+      localStorage.setItem('masterme:reader:marginalia-width', String(clamped))
     } catch {
       // ignore storage errors
     }
@@ -144,6 +159,26 @@ export function BookReaderWorkspace() {
       window.addEventListener('pointerup', onPointerUp)
     },
     [fullscreenWidth, updateFullscreenWidth],
+  )
+
+  const startMarginaliaResize = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const startX = event.clientX
+      const startWidth = marginaliaWidth
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const delta = startX - moveEvent.clientX
+        updateMarginaliaWidth(startWidth + delta)
+      }
+      const onPointerUp = () => {
+        window.removeEventListener('pointermove', onPointerMove)
+        window.removeEventListener('pointerup', onPointerUp)
+      }
+      window.addEventListener('pointermove', onPointerMove)
+      window.addEventListener('pointerup', onPointerUp)
+    },
+    [marginaliaWidth, updateMarginaliaWidth],
   )
 
   useEffect(() => {
@@ -219,33 +254,33 @@ export function BookReaderWorkspace() {
 
   const progressBarRef = useRef<HTMLDivElement>(null)
   const sheetTopRef = useRef<HTMLDivElement>(null)
-  const optionsRef = useRef<HTMLDivElement>(null)
   const blockRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
   useEffect(() => {
     try {
       const savedFont = window.localStorage.getItem('masterme:reader:font')
       if (savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg') setFontSize(savedFont)
+      const savedPdfZoom = Number(window.localStorage.getItem('masterme:reader:pdf-zoom'))
+      if (Number.isFinite(savedPdfZoom) && savedPdfZoom >= 0.7 && savedPdfZoom <= 1.6) setPdfZoom(savedPdfZoom)
       const savedWidth = window.localStorage.getItem('masterme:reader:width')
       if (savedWidth === 'narrow' || savedWidth === 'standard' || savedWidth === 'wide') setColumnWidth(savedWidth)
     } catch {}
   }, [])
 
-  // Close floating options popover on outside pointerdown
-  useEffect(() => {
-    if (!showSettings) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (optionsRef.current && !optionsRef.current.contains(event.target as Node)) {
-        setShowSettings(false)
-      }
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [showSettings])
-
   const updateFontSize = (next: FontSize) => {
     setFontSize(next)
     try { window.localStorage.setItem('masterme:reader:font', next) } catch {}
+  }
+
+  const cycleFontSize = () => {
+    const next: FontSize = fontSize === 'sm' ? 'md' : fontSize === 'md' ? 'lg' : 'sm'
+    updateFontSize(next)
+  }
+
+  const updatePdfZoom = (next: number) => {
+    const clamped = Math.round(Math.max(0.7, Math.min(1.6, next)) * 100) / 100
+    setPdfZoom(clamped)
+    try { window.localStorage.setItem('masterme:reader:pdf-zoom', String(clamped)) } catch {}
   }
 
   const updateColumnWidth = (next: ColumnWidth) => {
@@ -536,11 +571,6 @@ export function BookReaderWorkspace() {
         setShowFullscreenChat(false)
         return
       }
-      if (event.key === 'Escape' && showSettings) {
-        event.preventDefault()
-        setShowSettings(false)
-        return
-      }
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
       if (event.key === 'Escape' && selectedBlockIds.size > 0) {
@@ -565,7 +595,7 @@ export function BookReaderWorkspace() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [goNextPage, goPreviousPage, selectedBlockIds.size, showFullscreenChat, showSettings, viewMode])
+  }, [goNextPage, goPreviousPage, selectedBlockIds.size, showFullscreenChat, viewMode])
 
   useEffect(() => {
     setChatMessages([])
@@ -574,8 +604,8 @@ export function BookReaderWorkspace() {
   }, [selectedMaterialId, selectedUnitId])
 
   useEffect(() => {
-    if (!isFullscreen) setShowFullscreenChat(false)
-  }, [isFullscreen])
+    if (!isFullscreen && activeMode) setShowFullscreenChat(false)
+  }, [activeMode, isFullscreen])
 
   const handleFullscreenChatSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -648,7 +678,7 @@ export function BookReaderWorkspace() {
     setError(null)
     try {
       await api.deleteMaterial(selectedMaterialId)
-      setShowSettings(false)
+      setShowChapters(false)
       await loadMaterialsAndStats()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : copy.loadError)
@@ -929,8 +959,71 @@ export function BookReaderWorkspace() {
   const aiStageMessages = [copy.aiStage1, copy.aiStage2, copy.aiStage3]
   const allChapterQuestions = (blueprint?.microChecks ?? []).filter((check) => !skippedChecks[check.id])
 
-  const renderPageNavBar = () => (
-    <div className={`${styles.pageNavBar}${isFullscreen ? ` ${styles.fullscreenDock}` : ''}`}>
+  const renderChapterChatPanel = (placement: 'top' | 'bottom') => (
+    <AnimatePresence initial={false}>
+      {showFullscreenChat && (
+        <motion.section
+          key={`chapter-chat-${placement}`}
+          aria-label={copy.chapterChatLabel}
+          className={`${styles.fullscreenChatPanel}${placement === 'top' ? ` ${styles.fullscreenChatPanelTop}` : ''}`}
+          initial={{ opacity: 0, y: placement === 'top' ? -8 : 8, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: placement === 'top' ? -8 : 8, scale: 0.98 }}
+          transition={PANEL_TRANSITION}
+        >
+          <header className={styles.fullscreenChatHead}>
+            <strong>{reflow?.unitTitle ?? selectedMaterial?.title ?? copy.chapterChatLabel}</strong>
+            <button
+              type="button"
+              className={styles.dockBtn}
+              aria-label={copy.closeForm}
+              onClick={() => setShowFullscreenChat(false)}
+            >
+              ×
+            </button>
+          </header>
+          <div className={styles.fullscreenChatList}>
+            {chatMessages.length === 0 ? (
+              <p className={styles.fullscreenChatEmpty}>{copy.chapterChatEmpty}</p>
+            ) : (
+              chatMessages.map((msg) => (
+                <p
+                  key={msg.id}
+                  className={`${styles.fullscreenChatMsg} ${msg.role === 'user' ? styles.fullscreenChatUser : styles.fullscreenChatBot}`}
+                >
+                  {msg.text}
+                </p>
+              ))
+            )}
+            {chatBusy && <p className={styles.fullscreenChatEmpty}>{copy.chapterChatThinking}</p>}
+            {chatError && <p role="alert" className={styles.fullscreenChatError}>{chatError}</p>}
+          </div>
+          <form className={styles.fullscreenChatForm} onSubmit={handleFullscreenChatSubmit}>
+            <input
+              type="text"
+              value={chatInput}
+              maxLength={240}
+              disabled={chatBusy}
+              placeholder={copy.chapterChatPlaceholder}
+              aria-label={copy.chapterChatPlaceholder}
+              onChange={(event) => setChatInput(event.target.value)}
+            />
+            <button
+              type="submit"
+              className={styles.fullscreenChatSend}
+              disabled={chatBusy || !chatInput.trim()}
+              aria-label={copy.chapterChatSend}
+            >
+              <Icon name="arrowRight" />
+            </button>
+          </form>
+        </motion.section>
+      )}
+    </AnimatePresence>
+  )
+
+  const renderPageNavBar = (focusHidden = false) => (
+    <div className={`${styles.pageNavBar}${focusHidden ? ` ${styles.pageNavBarFocus}` : ''}`}>
       <div className={styles.fullscreenDockGroup}>
         <button
           type="button"
@@ -956,394 +1049,268 @@ export function BookReaderWorkspace() {
           <Icon name="arrowRight" />
         </button>
       </div>
-
-      {isFullscreen && (
-        <>
-          <span className={styles.dockDivider} aria-hidden="true" />
-          <div className={styles.fullscreenDockGroup}>
-            <button
-              type="button"
-              className={styles.dockBtn}
-              disabled={fullscreenWidth <= 560}
-              aria-label={copy.decreaseWidth}
-              title={copy.decreaseWidth}
-              onClick={() => updateFullscreenWidth(fullscreenWidth - 80)}
-            >
-              −
-            </button>
-            <span className={styles.dockWidthLabel} aria-hidden="true">
-              {fullscreenWidth}px
-            </span>
-            <button
-              type="button"
-              className={styles.dockBtn}
-              disabled={fullscreenWidth >= 1440}
-              aria-label={copy.increaseWidth}
-              title={copy.increaseWidth}
-              onClick={() => updateFullscreenWidth(fullscreenWidth + 80)}
-            >
-              +
-            </button>
-          </div>
-
-          {viewMode === 'reflow' && (
-            <>
-              <span className={styles.dockDivider} aria-hidden="true" />
-              <div className={styles.fullscreenDockGroup} role="group" aria-label={copy.textSizeLabel}>
-                <button
-                  type="button"
-                  className={`${styles.dockBtn}${fontSize === 'sm' ? ` ${styles.dockBtnActive}` : ''}`}
-                  aria-label={copy.fontSmaller}
-                  aria-pressed={fontSize === 'sm'}
-                  onClick={() => updateFontSize('sm')}
-                >
-                  A-
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.dockBtn}${fontSize === 'md' ? ` ${styles.dockBtnActive}` : ''}`}
-                  aria-label={copy.fontDefault}
-                  aria-pressed={fontSize === 'md'}
-                  onClick={() => updateFontSize('md')}
-                >
-                  A
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.dockBtn}${fontSize === 'lg' ? ` ${styles.dockBtnActive}` : ''}`}
-                  aria-label={copy.fontLarger}
-                  aria-pressed={fontSize === 'lg'}
-                  onClick={() => updateFontSize('lg')}
-                >
-                  A+
-                </button>
-              </div>
-            </>
-          )}
-
-          {isPdf && (
-            <>
-              <span className={styles.dockDivider} aria-hidden="true" />
-              <div className={styles.fullscreenDockGroup} role="group" aria-label={copy.readingModeLabel}>
-                <button
-                  type="button"
-                  className={`${styles.dockBtn}${viewMode === 'reflow' ? ` ${styles.dockBtnActive}` : ''}`}
-                  aria-pressed={viewMode === 'reflow'}
-                  onClick={() => setViewMode('reflow')}
-                >
-                  {copy.viewReflow}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.dockBtn}${viewMode === 'pdf' ? ` ${styles.dockBtnActive}` : ''}`}
-                  aria-pressed={viewMode === 'pdf'}
-                  onClick={() => {
-                    setPdfCurrentPage(currentBookPage)
-                    setViewMode('pdf')
-                  }}
-                >
-                  {copy.viewPdf}
-                </button>
-              </div>
-            </>
-          )}
-
-          <span className={styles.dockDivider} aria-hidden="true" />
-          <div className={styles.fullscreenChatWrap}>
-            <AnimatePresence initial={false}>
-              {showFullscreenChat && (
-                <motion.section
-                  key="fullscreen-chapter-chat"
-                  aria-label={copy.chapterChatLabel}
-                  className={styles.fullscreenChatPanel}
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                  transition={PANEL_TRANSITION}
-                >
-                  <header className={styles.fullscreenChatHead}>
-                    <strong>{reflow?.unitTitle ?? selectedMaterial?.title ?? copy.chapterChatLabel}</strong>
-                    <button
-                      type="button"
-                      className={styles.dockBtn}
-                      aria-label={copy.closeForm}
-                      onClick={() => setShowFullscreenChat(false)}
-                    >
-                      ×
-                    </button>
-                  </header>
-                  <div className={styles.fullscreenChatList}>
-                    {chatMessages.length === 0 ? (
-                      <p className={styles.fullscreenChatEmpty}>{copy.chapterChatEmpty}</p>
-                    ) : (
-                      chatMessages.map((msg) => (
-                        <p
-                          key={msg.id}
-                          className={`${styles.fullscreenChatMsg} ${msg.role === 'user' ? styles.fullscreenChatUser : styles.fullscreenChatBot}`}
-                        >
-                          {msg.text}
-                        </p>
-                      ))
-                    )}
-                    {chatBusy && <p className={styles.fullscreenChatEmpty}>{copy.chapterChatThinking}</p>}
-                    {chatError && <p role="alert" className={styles.fullscreenChatError}>{chatError}</p>}
-                  </div>
-                  <form className={styles.fullscreenChatForm} onSubmit={handleFullscreenChatSubmit}>
-                    <input
-                      type="text"
-                      value={chatInput}
-                      maxLength={240}
-                      disabled={chatBusy}
-                      placeholder={copy.chapterChatPlaceholder}
-                      aria-label={copy.chapterChatPlaceholder}
-                      onChange={(event) => setChatInput(event.target.value)}
-                    />
-                    <button
-                      type="submit"
-                      className={styles.fullscreenChatSend}
-                      disabled={chatBusy || !chatInput.trim()}
-                      aria-label={copy.chapterChatSend}
-                    >
-                      ↑
-                    </button>
-                  </form>
-                </motion.section>
-              )}
-            </AnimatePresence>
-            <button
-              type="button"
-              className={`${styles.dockBtn} ${styles.dockAiBtn}${showFullscreenChat ? ` ${styles.dockBtnActive}` : ''}`}
-              aria-label={copy.chapterChatLabel}
-              title={copy.chapterChatLabel}
-              aria-expanded={showFullscreenChat}
-              onClick={() => setShowFullscreenChat((v) => !v)}
-            >
-              <Icon name="sparkles" />
-              <span>{copy.chapterChatShort}</span>
-            </button>
-          </div>
-          <span className={styles.dockDivider} aria-hidden="true" />
-          <button
-            type="button"
-            className={styles.iconTrigger}
-            aria-label={copy.exitFullscreen}
-            title={copy.exitFullscreen}
-            onClick={() => void toggleFullscreen()}
-          >
-            <Icon name="exitFullscreen" />
-          </button>
-        </>
-      )}
     </div>
   )
+
+  const toggleViewMode = () => {
+    if (viewMode === 'reflow') {
+      setPdfCurrentPage(currentBookPage)
+      setViewMode('pdf')
+    } else {
+      setViewMode('reflow')
+    }
+  }
+
+  const renderModeTabs = () => {
+    if (!(isPdf || viewMode === 'pdf')) return null
+    return (
+      <div className={styles.modeTabs} role="tablist" aria-label="View mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'reflow'}
+          onClick={toggleViewMode}
+        >
+          {viewMode === 'reflow' && (
+            <motion.span
+              layoutId="reader-view-pill"
+              className={styles.modeTabActiveBg}
+              transition={TAB_TRANSITION}
+            />
+          )}
+          <span className={styles.modeTabContent}>
+            <Icon name="fileText" />
+            <span>{copy.viewReflow}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'pdf'}
+          onClick={toggleViewMode}
+        >
+          {viewMode === 'pdf' && (
+            <motion.span
+              layoutId="reader-view-pill"
+              className={styles.modeTabActiveBg}
+              transition={TAB_TRANSITION}
+            />
+          )}
+          <span className={styles.modeTabContent}>
+            <Icon name="filePdf" />
+            <span>{copy.viewPdf}</span>
+          </span>
+        </button>
+      </div>
+    )
+  }
+
+  const renderSizeControls = () => {
+    if (viewMode === 'pdf') {
+      return (
+        <div className={styles.segmented} role="group" aria-label={copy.textSizeLabel}>
+          <button
+            type="button"
+            disabled={pdfZoom <= 0.7}
+            aria-label={copy.fontSmaller}
+            title={copy.fontSmaller}
+            onClick={() => updatePdfZoom(pdfZoom - 0.15)}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-pressed={pdfZoom === 1}
+            aria-label={copy.fontDefault}
+            title={copy.fontDefault}
+            onClick={() => updatePdfZoom(1)}
+          >
+            {Math.round(pdfZoom * 100)}%
+          </button>
+          <button
+            type="button"
+            disabled={pdfZoom >= 1.6}
+            aria-label={copy.fontLarger}
+            title={copy.fontLarger}
+            onClick={() => updatePdfZoom(pdfZoom + 0.15)}
+          >
+            +
+          </button>
+        </div>
+      )
+    }
+
+    const fontLabel = fontSize === 'sm' ? 'A-' : fontSize === 'lg' ? 'A+' : 'A'
+    return (
+      <button
+        type="button"
+        className={styles.glyphTrigger}
+        aria-label={`${copy.textSizeLabel}: ${fontLabel}`}
+        title={`${copy.textSizeLabel}: ${fontLabel}`}
+        onClick={cycleFontSize}
+      >
+        {fontLabel}
+      </button>
+    )
+  }
 
   return (
     <MotionConfig reducedMotion="user">
       <motion.div
+        ref={fullscreenRef}
         layout
         transition={LAYOUT_TRANSITION}
-        className={`${styles.shell}${!activeMode ? ` ${styles.shellFlow}` : ''}`}
+        className={`${styles.shell}${!activeMode || isFullscreen ? ` ${styles.shellFlow}` : ''}${isFullscreen ? ` ${styles.shellFullscreen}` : ''}`}
       >
         <div ref={progressBarRef} className={styles.scrollProgress} aria-hidden="true" />
 
-        {/* Visual-First Flush Single-Row Book Instrument Bar: [+] [Book ▾] [☰ N] | [Text|PDF] [Focus] [Aa] */}
+        {/* ReaderToolbar: minimal 3-slot bar in Fullscreen (left: size, center: Text|PDF, right: AI + fs); full bar otherwise */}
         <motion.div layout transition={LAYOUT_TRANSITION} className={styles.instrumentBar}>
-          <div className={styles.instrumentLeft}>
-            <button
-              type="button"
-              className={`${styles.iconTrigger}${showAddBook ? ` ${styles.iconTriggerActive}` : ''}`}
-              aria-label={showAddBook ? copy.closeForm : copy.addBook}
-              title={showAddBook ? copy.closeForm : copy.addBook}
-              aria-expanded={showAddBook}
-              onClick={() => setShowAddBook((v) => !v)}
-            >
-              <Icon name={showAddBook ? 'close' : 'plus'} />
-            </button>
-
-            <div className={styles.inlineSelectWrap}>
-              <span className={styles.inlineSelectIcon} aria-hidden="true"><Icon name="book" /></span>
-              <select
-                className={styles.inlineBookSelect}
-                aria-label={copy.booksShelf}
-                value={selectedMaterialId}
-                onChange={(event) => setSelectedMaterialId(event.target.value)}
-              >
-                {materials.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}{item.sourceType ? ` (${item.sourceType})` : ''}
-                  </option>
-                ))}
-              </select>
-              <span className={styles.inlineSelectChevron} aria-hidden="true"><Icon name="chevron" /></span>
-            </div>
-
-            {units.length > 1 && (
-              <button
-                type="button"
-                className={`${styles.countTrigger}${showChapters ? ` ${styles.iconTriggerActive}` : ''}`}
-                aria-label={`${copy.toggleChapters} (${units.length})`}
-                title={copy.toggleChapters}
-                aria-expanded={showChapters}
-                onClick={() => setShowChapters((v) => !v)}
-              >
-                <Icon name="list" />
-                <span>{units.length}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              className={`${styles.iconTrigger} ${styles.iconTriggerDanger}`}
-              aria-label={copy.deleteBook}
-              title={copy.deleteBook}
-              onClick={() => void handleDeleteBook()}
-            >
-              <Icon name="trash" />
-            </button>
-          </div>
-
-          <div className={styles.instrumentRight}>
-            {/* View Mode Tabs with Shared Sliding layoutId Pill */}
-            {(isPdf || viewMode === 'pdf') && (
-              <div className={styles.modeTabs} role="tablist" aria-label="View mode">
+          {isFullscreen ? (
+            <>
+              <div className={styles.fsBarLeft}>
+                {renderSizeControls()}
+              </div>
+              <div className={styles.fsBarCenter}>
+                {renderModeTabs()}
+              </div>
+              <div className={styles.fsBarRight}>
+                {selectedMaterial && (
+                  <div className={styles.fullscreenChatWrap}>
+                    {renderChapterChatPanel('top')}
+                    <button
+                      type="button"
+                      className={`${styles.dockBtn} ${styles.dockAiBtn}${showFullscreenChat ? ` ${styles.dockBtnActive}` : ''}`}
+                      aria-label={copy.chapterChatLabel}
+                      title={copy.chapterChatLabel}
+                      aria-expanded={showFullscreenChat}
+                      onClick={() => setShowFullscreenChat((v) => !v)}
+                    >
+                      <Icon name="sparkles" />
+                      <span>{copy.chapterChatShort}</span>
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'reflow'}
-                  onClick={() => setViewMode('reflow')}
+                  className={`${styles.iconTrigger} ${styles.iconTriggerActive}`}
+                  aria-label={copy.exitFullscreen}
+                  title={copy.exitFullscreen}
+                  aria-pressed={true}
+                  onClick={() => void toggleFullscreen()}
                 >
-                  {viewMode === 'reflow' && (
-                    <motion.span
-                      layoutId="reader-view-pill"
-                      className={styles.modeTabActiveBg}
-                      transition={TAB_TRANSITION}
-                    />
-                  )}
-                  <span className={styles.modeTabContent}>
-                    <Icon name="fileText" />
-                    <span>{copy.viewReflow}</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'pdf'}
-                  onClick={() => {
-                    setPdfCurrentPage(currentBookPage)
-                    setViewMode('pdf')
-                  }}
-                >
-                  {viewMode === 'pdf' && (
-                    <motion.span
-                      layoutId="reader-view-pill"
-                      className={styles.modeTabActiveBg}
-                      transition={TAB_TRANSITION}
-                    />
-                  )}
-                  <span className={styles.modeTabContent}>
-                    <Icon name="filePdf" />
-                    <span>{copy.viewPdf}</span>
-                  </span>
+                  <Icon name="exitFullscreen" />
                 </button>
               </div>
-            )}
+            </>
+          ) : (
+            <>
+              <div className={styles.instrumentLeft}>
+                <button
+                  type="button"
+                  className={`${styles.iconTrigger}${showAddBook ? ` ${styles.iconTriggerActive}` : ''}`}
+                  aria-label={showAddBook ? copy.closeForm : copy.addBook}
+                  title={showAddBook ? copy.closeForm : copy.addBook}
+                  aria-expanded={showAddBook}
+                  onClick={() => setShowAddBook((v) => !v)}
+                >
+                  <Icon name={showAddBook ? 'close' : 'plus'} />
+                </button>
 
-            {/* Tactile Dieter Rams Hardware Switch for Focus Mode */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={!activeMode}
-              aria-label={copy.modeFlow}
-              title={activeMode ? copy.readingModeFlowHint : copy.readingModeActiveHint}
-              className={`${styles.focusSwitch}${!activeMode ? ` ${styles.focusSwitchOn}` : ''}`}
-              onClick={() => setActiveMode((v) => !v)}
-            >
-              <Icon name="focus" />
-              <span>{copy.modeFlow}</span>
-              <span className={styles.switchTrack} aria-hidden="true">
-                <motion.span
-                  layout
-                  transition={TAB_TRANSITION}
-                  className={styles.switchThumb}
-                />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`${styles.iconTrigger}${isFullscreen ? ` ${styles.iconTriggerActive}` : ''}`}
-              aria-label={isFullscreen ? copy.exitFullscreen : copy.fullscreen}
-              title={isFullscreen ? copy.exitFullscreen : copy.fullscreen}
-              aria-pressed={isFullscreen}
-              onClick={() => void toggleFullscreen()}
-            >
-              <Icon name={isFullscreen ? 'exitFullscreen' : 'fullscreen'} />
-            </button>
-
-            {/* Glyph-Only Aa Floating Options Popover */}
-            <div className={styles.optionsWrap} ref={optionsRef}>
-              <button
-                type="button"
-                className={`${styles.glyphTrigger}${showSettings ? ` ${styles.iconTriggerActive}` : ''}`}
-                aria-label={copy.readingSettingsTitle}
-                title={copy.readingSettingsTitle}
-                aria-expanded={showSettings}
-                aria-haspopup="dialog"
-                aria-controls="reader-options-popover"
-                onClick={() => setShowSettings((v) => !v)}
-              >
-                Aa
-              </button>
-
-              <AnimatePresence initial={false}>
-                {showSettings && (
-                  <motion.div
-                    key="reader-options-popover"
-                    id="reader-options-popover"
-                    role="dialog"
-                    aria-label={copy.readingSettingsTitle}
-                    className={styles.optionsPopover}
-                    initial={{ opacity: 0, scale: 0.96, y: -6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.96, y: -6 }}
-                    transition={PANEL_TRANSITION}
-                    style={{ transformOrigin: 'top right' }}
+                <div className={styles.inlineSelectWrap}>
+                  <span className={styles.inlineSelectIcon} aria-hidden="true"><Icon name="book" /></span>
+                  <select
+                    className={styles.inlineBookSelect}
+                    aria-label={copy.booksShelf}
+                    value={selectedMaterialId}
+                    onChange={(event) => setSelectedMaterialId(event.target.value)}
                   >
-                    {viewMode === 'reflow' && (
-                      <div className={styles.popoverRow}>
-                        <span id="reader-text-size-label" className={styles.popoverLabel}>{copy.textSizeLabel}</span>
-                        <div className={`${styles.segmented} ${styles.segmentedFull}`} role="group" aria-labelledby="reader-text-size-label">
-                          <button type="button" aria-label={copy.fontSmaller} aria-pressed={fontSize === 'sm'} onClick={() => updateFontSize('sm')}>A-</button>
-                          <button type="button" aria-label={copy.fontDefault} aria-pressed={fontSize === 'md'} onClick={() => updateFontSize('md')}>A</button>
-                          <button type="button" aria-label={copy.fontLarger} aria-pressed={fontSize === 'lg'} onClick={() => updateFontSize('lg')}>A+</button>
-                        </div>
-                      </div>
-                    )}
+                    {materials.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}{item.sourceType ? ` (${item.sourceType})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <span className={styles.inlineSelectChevron} aria-hidden="true"><Icon name="chevron" /></span>
+                </div>
 
-                    {selectedMaterialId && (
-                      <div className={styles.popoverFooter}>
-                        <button
-                          type="button"
-                          className={styles.deleteBookBtn}
-                          aria-label={copy.deleteBook}
-                          title={copy.deleteBook}
-                          onClick={handleDeleteBook}
-                        >
-                          <Icon name="trash" />
-                          <span>{copy.deleteShort}</span>
-                        </button>
-                      </div>
-                    )}
-                  </motion.div>
+                {selectedMaterial && (
+                  <button
+                    type="button"
+                    className={`${styles.countTrigger}${showChapters ? ` ${styles.iconTriggerActive}` : ''}`}
+                    aria-label={`${copy.toggleChapters} (${units.length})`}
+                    title={copy.toggleChapters}
+                    aria-expanded={showChapters}
+                    onClick={() => setShowChapters((v) => !v)}
+                  >
+                    <Icon name="list" />
+                    <span>{units.length}</span>
+                  </button>
                 )}
-              </AnimatePresence>
-            </div>
-          </div>
+              </div>
+
+              <div className={styles.instrumentRight}>
+                {/* View Mode Tabs with Shared Sliding layoutId Pill */}
+                {renderModeTabs()}
+
+                {/* Tactile Dieter Rams Hardware Switch for Focus Mode */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!activeMode}
+                  aria-label={copy.modeFlow}
+                  title={activeMode ? copy.readingModeFlowHint : copy.readingModeActiveHint}
+                  className={`${styles.focusSwitch}${!activeMode ? ` ${styles.focusSwitchOn}` : ''}`}
+                  onClick={() => setActiveMode((v) => !v)}
+                >
+                  <Icon name="focus" />
+                  <span>{copy.modeFlow}</span>
+                  <span className={styles.switchTrack} aria-hidden="true">
+                    <motion.span
+                      layout
+                      transition={TAB_TRANSITION}
+                      className={styles.switchThumb}
+                    />
+                  </span>
+                </button>
+
+                {!activeMode && selectedMaterial && (
+                  <div className={styles.fullscreenChatWrap}>
+                    {renderChapterChatPanel('top')}
+                    <button
+                      type="button"
+                      className={`${styles.dockBtn} ${styles.dockAiBtn}${showFullscreenChat ? ` ${styles.dockBtnActive}` : ''}`}
+                      aria-label={copy.chapterChatLabel}
+                      title={copy.chapterChatLabel}
+                      aria-expanded={showFullscreenChat}
+                      onClick={() => setShowFullscreenChat((v) => !v)}
+                    >
+                      <Icon name="sparkles" />
+                      <span>{copy.chapterChatShort}</span>
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className={styles.iconTrigger}
+                  aria-label={copy.fullscreen}
+                  title={copy.fullscreen}
+                  aria-pressed={false}
+                  onClick={() => void toggleFullscreen()}
+                >
+                  <Icon name="fullscreen" />
+                </button>
+
+                {renderSizeControls()}
+              </div>
+            </>
+          )}
         </motion.div>
 
         {/* Smoothly Animated Add Book Form */}
         <AnimatePresence initial={false}>
-          {showAddBook && (
+          {!isFullscreen && showAddBook && (
             <motion.div
               key="add-book-drawer"
               initial={{ height: 0, opacity: 0 }}
@@ -1361,7 +1328,7 @@ export function BookReaderWorkspace() {
 
         {/* Smoothly Animated Chapter TOC Drawer */}
         <AnimatePresence initial={false}>
-          {showChapters && units.length > 1 && (
+          {!isFullscreen && showChapters && selectedMaterial && (
             <motion.aside
               key="chapter-toc-drawer"
               initial={{ height: 0, opacity: 0 }}
@@ -1373,8 +1340,20 @@ export function BookReaderWorkspace() {
               aria-label={copy.chaptersTitle}
             >
               <div className={styles.railHeader}>
-                <h2>{copy.chaptersTitle}</h2>
-                <small>{units.length}</small>
+                <div className={styles.railHeaderTitle}>
+                  <h2>{copy.chaptersTitle}</h2>
+                  <small>{units.length}</small>
+                </div>
+                <button
+                  type="button"
+                  className={styles.deleteBookBtnCompact}
+                  aria-label={copy.deleteBook}
+                  title={copy.deleteBook}
+                  onClick={() => void handleDeleteBook()}
+                >
+                  <Icon name="trash" />
+                  <span>{copy.deleteShort}</span>
+                </button>
               </div>
               <ul className={styles.chapterList}>
                 {units.map((unit, idx) => (
@@ -1399,12 +1378,13 @@ export function BookReaderWorkspace() {
         </AnimatePresence>
 
         {/* Smooth FLIP Reading Folio + Marginalia Grid */}
-        <div className={`${styles.spread}${!activeMode ? ` ${styles.spreadFlow}` : ''}`} ref={sheetTopRef}>
+        <div
+          className={`${styles.spread}${!activeMode || isFullscreen ? ` ${styles.spreadFlow}` : ''}`}
+          style={activeMode && !isFullscreen ? ({ '--marginalia-width': `${marginaliaWidth}px` } as React.CSSProperties) : undefined}
+          ref={sheetTopRef}
+        >
           <motion.section layout transition={LAYOUT_TRANSITION} className={styles.folioColumn}>
-            <div
-              ref={fullscreenRef}
-              className={`${styles.fullscreenHost}${isFullscreen ? ` ${styles.fullscreenActive}` : ''}`}
-            >
+            <div className={styles.fullscreenHost}>
             <div
               className={styles.fullscreenSheetWrap}
               style={isFullscreen ? { maxWidth: `${fullscreenWidth}px` } : undefined}
@@ -1458,7 +1438,9 @@ export function BookReaderWorkspace() {
                     contentLength={materialDetail?.content.length ?? reflow?.endOffset ?? 1}
                     outlinePage={currentBookPage}
                     controlledPage={pdfCurrentPage}
+                    zoom={pdfZoom}
                     onPageCountChange={setPdfPageCount}
+                    hideToolbar
                     hideToolbarPagination
                     isFullscreen={isFullscreen}
                     onToggleFullscreen={() => void toggleFullscreen()}
@@ -1542,16 +1524,6 @@ export function BookReaderWorkspace() {
                         <span className={styles.folioNumber} aria-label={folioAccessible}>
                           {folioCompact}
                         </span>
-                        <button
-                          type="button"
-                          className={`${styles.iconTrigger}${isFullscreen ? ` ${styles.iconTriggerActive}` : ''}`}
-                          aria-label={isFullscreen ? copy.exitFullscreen : copy.fullscreen}
-                          title={isFullscreen ? copy.exitFullscreen : copy.fullscreen}
-                          aria-pressed={isFullscreen}
-                          onClick={() => void toggleFullscreen()}
-                        >
-                          <Icon name={isFullscreen ? 'exitFullscreen' : 'fullscreen'} />
-                        </button>
                       </div>
                     </header>
                   )}
@@ -1818,13 +1790,12 @@ export function BookReaderWorkspace() {
               )}
             </AnimatePresence>
             </div>
-            {isFullscreen && selectedMaterial && renderPageNavBar()}
             </div>
           </motion.section>
 
           {/* Right 38% Marginalia & Active Recall Console with Smooth Exit/Enter */}
           <AnimatePresence initial={false}>
-            {activeMode && (
+            {activeMode && !isFullscreen && (
               <motion.aside
                 key="reader-marginalia"
                 initial={{ opacity: 0, x: 18 }}
@@ -1834,6 +1805,14 @@ export function BookReaderWorkspace() {
                 className={styles.marginaliaColumn}
                 aria-label={copy.marginaliaTitle}
               >
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={copy.dragToResize}
+                  title={copy.dragToResize}
+                  className={styles.marginaliaResizeHandle}
+                  onPointerDown={startMarginaliaResize}
+                />
                 <section className={styles.marginaliaSection}>
                   <div className={styles.marginaliaHeader}>
                     <span className={styles.marginaliaKicker}>{copy.blueprintTitle}</span>
@@ -2090,8 +2069,16 @@ export function BookReaderWorkspace() {
             )}
           </AnimatePresence>
         </div>
+      {selectedMaterial && (
+        activeMode && !isFullscreen ? (
+          renderPageNavBar(false)
+        ) : (
+          <div className={`${styles.pageNavHoverZone}${showFullscreenChat ? ` ${styles.pageNavHoverZoneOpen}` : ''}`}>
+            {renderPageNavBar(true)}
+          </div>
+        )
+      )}
       </motion.div>
-      {!isFullscreen && selectedMaterial && renderPageNavBar()}
     </MotionConfig>
   )
 }
