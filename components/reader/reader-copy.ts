@@ -186,6 +186,8 @@ const pt = {
   chapterChatSend: 'Enviar',
   chapterChatThinking: 'Pensando…',
   chapterChatError: 'Não foi possível responder agora.',
+  shrinkAssistant: 'Diminuir assistente de capítulo',
+  expandAssistant: 'Aumentar assistente de capítulo',
 } as const
 
 type ReaderCopyKey = keyof typeof pt
@@ -375,6 +377,8 @@ const en: Record<ReaderCopyKey, string> = {
   chapterChatSend: 'Send',
   chapterChatThinking: 'Thinking…',
   chapterChatError: 'Could not answer right now.',
+  shrinkAssistant: 'Shrink chapter assistant',
+  expandAssistant: 'Expand chapter assistant',
 }
 
 export function readerCopy(locale: Locale) {

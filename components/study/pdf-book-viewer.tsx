@@ -14,8 +14,10 @@ type Props = {
   contentLength: number;
   outlinePage?: number;
   controlledPage?: number;
+  zoom?: number;
   onPageChange?: (page: number) => void;
   onPageCountChange?: (pageCount: number) => void;
+  hideToolbar?: boolean;
   hideToolbarPagination?: boolean;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
@@ -34,8 +36,10 @@ export function PdfBookViewer({
   contentLength,
   outlinePage,
   controlledPage,
+  zoom = 1,
   onPageChange,
   onPageCountChange,
+  hideToolbar = false,
   hideToolbarPagination = false,
   isFullscreen = false,
   onToggleFullscreen,
@@ -211,7 +215,7 @@ export function PdfBookViewer({
   }, [pdf, page, width]);
 
   return <section className="pdf-book" ref={bookRef} aria-label={title}>
-    {!isFullscreen && (
+    {!isFullscreen && !hideToolbar && (
       <div className="pdf-book-toolbar">
         <div className="pdf-book-toolbar-left">
           {onBackToCleanText && (
@@ -278,6 +282,7 @@ export function PdfBookViewer({
       <div
         className={`pdf-book-sheet${turnSide ? ` turn-${turnSide}` : ''}`}
         ref={sheetRef}
+        style={zoom !== 1 ? { width: `${Math.round(zoom * 100)}%` } : undefined}
         role="group"
         tabIndex={pageCount ? 0 : -1}
         aria-label={`${t('sourcePage')} ${page}`}
