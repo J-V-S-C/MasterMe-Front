@@ -25,6 +25,27 @@ export function SiteHeader({ active = 'study' }: { active?: 'study' | 'review' |
       : Math.min(balance.dailyRemaining, balance.periodRemaining)
     : null
   const [menuOpen, setMenuOpen] = useState(false)
+  const [headerHidden, setHeaderHidden] = useState(false)
+
+  useEffect(() => {
+    try {
+      const hidden = localStorage.getItem('masterme:header-hidden') === 'on'
+      setHeaderHidden(hidden)
+      document.documentElement.dataset.headerHidden = hidden ? 'on' : 'off'
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const toggleHeaderHidden = (next: boolean) => {
+    setHeaderHidden(next)
+    document.documentElement.dataset.headerHidden = next ? 'on' : 'off'
+    try {
+      localStorage.setItem('masterme:header-hidden', next ? 'on' : 'off')
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -41,7 +62,8 @@ export function SiteHeader({ active = 'study' }: { active?: 'study' | 'review' |
       : '—'
 
   return (
-    <header className="site-header">
+    <div className="header-curtain" data-collapsed={headerHidden ? 'true' : 'false'}>
+      <header className="site-header">
       <div className="header-content">
         <BrandLink href="/study" label={t('brandLabel')} />
 
@@ -111,6 +133,25 @@ export function SiteHeader({ active = 'study' }: { active?: 'study' | 'review' |
           </div>
         </div>
       </div>
-    </header>
+      </header>
+      <button
+        type="button"
+        className="header-curtain-tab"
+        aria-label={
+          headerHidden
+            ? locale === 'pt-BR' ? 'Mostrar cabeçalho' : 'Show header'
+            : locale === 'pt-BR' ? 'Ocultar cabeçalho' : 'Hide header'
+        }
+        title={
+          headerHidden
+            ? locale === 'pt-BR' ? 'Mostrar cabeçalho' : 'Show header'
+            : locale === 'pt-BR' ? 'Ocultar cabeçalho' : 'Hide header'
+        }
+        aria-expanded={!headerHidden}
+        onClick={() => toggleHeaderHidden(!headerHidden)}
+      >
+        <Icon name="chevron" />
+      </button>
+    </div>
   )
 }

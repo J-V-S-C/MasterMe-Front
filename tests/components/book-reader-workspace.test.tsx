@@ -238,30 +238,18 @@ test('Original PDF mode always exposes ← Text exit, top Text tab, and layered 
 
   await waitFor(() => expect(view.getByText(reflowView.blocks[0]!.text)).toBeTruthy())
 
-  // 1. Switch to PDF tab -> return via in-viewer Back to clean text button
+  // 1. Switch to PDF tab -> return via top Text tab
   fireEvent.click(view.getByRole('tab', { name: 'PDF' }))
-  await waitFor(() => expect(view.getByRole('button', { name: '← Back to clean text' })).toBeTruthy())
   expect(view.getByRole('tab', { name: 'Text' })).toBeTruthy()
   await waitFor(() => expect(view.queryByText(reflowView.blocks[0]!.text) === null).toBe(true))
 
-  fireEvent.click(view.getByRole('button', { name: '← Back to clean text' }))
-  await waitFor(() => expect(view.getByText(reflowView.blocks[0]!.text)).toBeTruthy())
-
-  // 2. Switch to PDF tab -> return via top Text tab
-  fireEvent.click(view.getByRole('tab', { name: 'PDF' }))
-  await waitFor(() => expect(view.getByRole('button', { name: '← Back to clean text' })).toBeTruthy())
   fireEvent.click(view.getByRole('tab', { name: 'Text' }))
   await waitFor(() => expect(view.getByText(reflowView.blocks[0]!.text)).toBeTruthy())
 
-  // 3. Switch to PDF tab -> Escape closes Aa popover first, then exits PDF mode on next Escape
+  // 2. Switch to PDF tab -> PDF zoom controls appear, and Escape exits PDF mode
   fireEvent.click(view.getByRole('tab', { name: 'PDF' }))
-  await waitFor(() => expect(view.getByRole('button', { name: '← Back to clean text' })).toBeTruthy())
-  fireEvent.click(view.getByRole('button', { name: 'Reading options' }))
-  await waitFor(() => expect(view.getByRole('dialog', { name: 'Reading options' })).toBeTruthy())
-
-  fireEvent.keyDown(window, { key: 'Escape' })
-  await waitFor(() => expect(view.queryByRole('dialog', { name: 'Reading options' }) === null).toBe(true))
-  expect(view.getByRole('button', { name: '← Back to clean text' })).toBeTruthy()
+  await waitFor(() => expect(view.queryByText(reflowView.blocks[0]!.text) === null).toBe(true))
+  expect(view.getByRole('button', { name: 'Default text size' }).textContent).toBe('100%')
 
   fireEvent.keyDown(window, { key: 'Escape' })
   await waitFor(() => expect(view.getByText(reflowView.blocks[0]!.text)).toBeTruthy())
@@ -300,19 +288,17 @@ test('places + Add book first on the left, exposes Text/PDF tabs, tactile Focus 
   expect(document.documentElement.dataset.readerFocus).toBe('off')
   await waitFor(() => expect(view.getByRole('complementary', { name: 'Reading assistant' })).toBeTruthy())
 
-  // Glyph-only Aa trigger opens floating options popover
-  const optionsTrigger = view.getByRole('button', { name: 'Reading options' })
-  expect(optionsTrigger.textContent).toBe('Aa')
-  expect(view.queryByRole('dialog', { name: 'Reading options' }) === null).toBe(true)
+  // Single cycling text-size button cycles A -> A+ -> A- -> A
+  const sizeBtn = view.getByRole('button', { name: 'Text size: A' })
+  fireEvent.click(sizeBtn)
+  expect(view.getByRole('button', { name: 'Text size: A+' })).toBeTruthy()
+  fireEvent.click(view.getByRole('button', { name: 'Text size: A+' }))
+  expect(view.getByRole('button', { name: 'Text size: A-' })).toBeTruthy()
 
-  fireEvent.click(optionsTrigger)
-  await waitFor(() => expect(view.getByRole('dialog', { name: 'Reading options' })).toBeTruthy())
-  fireEvent.click(view.getByRole('button', { name: 'Larger text' }))
-  expect(view.getAllByRole('button', { name: 'Delete book' }).length).toBeGreaterThan(0)
-
-  // Outside pointerdown closes popover cleanly
-  fireEvent.pointerDown(document.body)
-  await waitFor(() => expect(view.queryByRole('dialog', { name: 'Reading options' }) === null).toBe(true))
+  // Delete book lives inside the Chapters drawer, not in the subheader
+  expect(view.queryByRole('button', { name: 'Delete book' })).toBeNull()
+  fireEvent.click(view.getByRole('button', { name: /Chapters/ }))
+  await waitFor(() => expect(view.getByRole('button', { name: 'Delete book' })).toBeTruthy())
 })
 
 test('supports default multi-select and recursive heading grouping for unified Explain passage', async () => {

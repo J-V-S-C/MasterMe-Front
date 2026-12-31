@@ -329,7 +329,7 @@
 /* Redesigned Memory Bank Instrument Panel (38fr Sticky Right Column) */
 .bankSection {
   position: sticky;
-  top: 72px;
+  top: var(--sticky-bank-top, 72px);
   width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
